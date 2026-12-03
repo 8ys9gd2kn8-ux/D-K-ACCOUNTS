@@ -1190,6 +1190,15 @@ async function svView(id){try{const meta=JSON.parse(await (await stoGet(id,'.met
 async function svDl(id){try{const meta=JSON.parse(await (await stoGet(id,'.meta.json')).text()),blob=await stoGet(id,'.pdf'),dl=await claude.use('downloads');await dl.save({filename:meta.name||id+'.pdf',data:blob})}catch(e){if(!(e&&e.code=='declined'))toast('Download failed.')}}
 
 /* ===== WEB ORDERS: orders from the website arrive here (Stage 1) ===== */
+const SHOP_URL='https://kopmdkcmoxltqcrpougy.supabase.co',SHOP_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtvcG1ka2Ntb3hsdHFjcnBvdWd5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3MTQ0MDgsImV4cCI6MjEwNzI5MDQwOH0.U61Uo2AS-xU3lh4ph3RUHPrQ-8RhFk_x1eDxkY6mjzs';
+let WSHOP=[];
+const woNorm=s=>String(s||'').toLowerCase().replace(/\s+/g,' ').trim();
+async function woShopLoad(){WSHOP=[];if(ROLE!='full')return;try{const c=window.supabase.createClient(SHOP_URL,SHOP_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+ const r=await c.from('docs').select('id,data').eq('coll','products');if(r.error)return;const have=new Set(S.prods.map(p=>woNorm(p.name))),seen=new Set();
+ WSHOP=(r.data||[]).map(x=>x.data||{}).filter(d=>{const n=woNorm(d.name);if(!n||!(+d.price>0)||have.has(n)||seen.has(n))return false;seen.add(n);return true}).map(d=>({name:String(d.name).trim(),price:Math.round(+d.price)}))}catch(e){}}
+function woShopAdd(i){const L=i==='all'?WSHOP.slice():[WSHOP[+i]].filter(Boolean);if(!L.length)return;
+ L.forEach(d=>{if(S.prods.some(p=>woNorm(p.name)==woNorm(d.name)))return;S.prods.push({id:nid(),shortlist:true,name:d.name,item:d.name,price:d.price,disc:0,cat:'',min:0,reorder:0,active:true,web:true,promo:0})});
+ save();WSHOP=WSHOP.filter(d=>!L.includes(d));toast(L.length+' product'+(L.length>1?'s':'')+' added to the Shortlist.');show()}
 let WO=[],WOC=[],WSO=[],woSel=null,woF='todo',woEv=[],woTm=null,woErr='',woOn=false;
 const WOST={new:'Awaiting payment',paid:'Paid: to pick and pack',ready:'Packed: ready for dispatch',out_for_delivery:'Out for delivery',delivered:'Delivered',cancelled:'Cancelled'};
 const WOREASONS=['Customer changed mind','Payment failure','Product unavailable','Supplier failed to supply','Supplier price changed','Procurement delay','Delivery challenges','Incorrect order','Business cancellation','Other'];
@@ -1205,6 +1214,7 @@ const woAgo=t=>{const m=Math.max(0,Math.round((Date.now()-new Date(t))/60000));r
 async function woLoad(){if(!sb)return;try{const {data,error}=await sb.from('web_orders').select('*,web_order_lines(*)').order('created_at',{ascending:false}).limit(400);if(error)throw error;WO=data||[];woErr='';
  const c=await sb.from('web_combos').select('*').order('name');if(!c.error)WOC=c.data||[];
  try{const so=await sb.rpc('wo_stock_overview');if(!so.error)WSO=so.data||[]}catch(e){}
+ await woShopLoad();
  if(woSel){const e=await sb.from('web_order_events').select('*').eq('order_id',woSel).order('at');woEv=e.data||[]}
  schedRender()}catch(e){woErr=String((e&&e.message)||e);schedRender()}}
 function woBoot(){if(woOn)return;woOn=true;woLoad();const kick=()=>{clearTimeout(woTm);woTm=setTimeout(woLoad,500)};
@@ -1245,9 +1255,12 @@ function woSrcCard(o){if(!o.sourcing||o.sourcing=='none'||o.status=='cancelled')
  ${paid?'':'<div class="mut">Buying starts once the shopkeeper confirms payment.</div>'}
  <div class="mut">How it works: raise a purchase request, buy from the supplier, then the storekeeper receives the goods (GRN). The item then becomes normal stock and this order can be released.</div></div>`}
 async function woOrdered(id){const v=await askForm('Ordered from supplier',[{k:'n',l:'Supplier and expected arrival (optional)',type:'text',v:''}]);if(!v)return;await woRpc('wo_sourcing_ordered',{p_order:id,p_note:(v.n||'').trim()},'Recorded. The storekeeper will release the order when the stock arrives.')}
-function woStock(){if(!WSO.length)return '';const L=WSO.filter(x=>x.web||x.shortlist),sh=L.filter(x=>x.shortlist&&x.state=='shortlist'),rest=L.filter(x=>!(x.shortlist&&x.state=='shortlist'));
+function woShopBanner(){if(ROLE!='full'||!WSHOP.length)return '';return `<div class="card" style="border-color:var(--acc,#b8860b)"><b>${WSHOP.length} product${WSHOP.length>1?'s':''} added on the website admin ${WSHOP.length>1?'are':'is'} not in Partners' Books yet</b><div class="mut">They are not in your inventory. Add them to the Shortlist: they stay on sale on the website, and move into stock after you buy and receive them.</div>
+ ${WSHOP.slice(0,30).map((d,i)=>`<div class="row"><span>${esc(d.name)}<div class="mut">UGX ${d.price.toLocaleString()}</div></span><button class="x" onclick="woShopAdd(${i})">Add</button></div>`).join('')}${WSHOP.length>30?`<div class="mut">…and ${WSHOP.length-30} more</div>`:''}
+ <button onclick="woShopAdd('all')" style="margin-top:8px">Add all ${WSHOP.length} to the Shortlist</button></div>`}
+function woStock(){if(!WSO.length&&!WSHOP.length&&!S.prods.some(x=>x.shortlist))return woShopBanner();const ids=new Set(WSO.map(x=>String(x.id))),loc=S.prods.filter(x=>x.shortlist&&!ids.has(String(x.id))).map(x=>({id:x.id,name:x.name,item:x.item,shortlist:true,web:!!x.web,active:x.active!==false,on_hand:null,state:'shortlist'})),L=WSO.concat(loc).filter(x=>x.web||x.shortlist),sh=L.filter(x=>x.shortlist&&x.state=='shortlist'),rest=L.filter(x=>!(x.shortlist&&x.state=='shortlist'));
  const row=x=>`<div class="row"><div><b>${esc(x.name)}</b>${x.shortlist&&x.state!='shortlist'?' <span class="mut">(was shortlisted, now in inventory)</span>':''}${x.web?'':' <span class="mut">(not on website)</span>'}<div class="${(WOSTATE[x.state]||['','mut'])[1]}">${(WOSTATE[x.state]||[x.state])[0]}${x.on_hand!=null&&x.state!='shortlist'?' · '+(+x.on_hand)+' on hand':''}</div></div></div>`;
- return `<h2>Website products: stock (staff only)</h2><div class="mut">Customers never see this. They can order every product listed.</div>
+ return woShopBanner()+`<h2>Website products: stock (staff only)</h2><div class="mut">Customers never see this. They can order every product listed.</div>
  <div class="card"><div class="row" style="border:0;padding:0"><b>Shortlist (${sh.length})</b>${ROLE=='full'?'<button onclick="prodEdit(0,\'__shortlist\')">Add shortlist product</button>':''}</div><div class="mut">Sold on the website but not in inventory yet. Once bought and received they move to normal stock automatically.</div>${sh.length?sh.map(row).join(''):'<div class="mut" style="margin-top:6px">None.</div>'}</div>
  <div class="card"><b>Other website products</b>${rest.length?rest.map(row).join(''):'<div class="mut">None.</div>'}</div>`}
 async function woRpc(fn,args,ok){try{const {error}=await sb.rpc(fn,args);if(error)throw error;if(ok)toast(ok);await woLoad();return true}catch(e){toast(String((e&&e.message)||e).slice(0,160));return false}}
