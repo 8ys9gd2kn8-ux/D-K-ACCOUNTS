@@ -388,18 +388,18 @@ const needAp=()=>Math.max(1,+S.appRule.need||1);
 const eligible=p=>ROSTER.filter(r=>r.role=='full'&&String(r.email).toLowerCase()!=String(p.by||'').toLowerCase());
 const prState=p=>p.cancelled?'cancelled':(p.status||'pending');
 const prNo=()=>'PR-'+String(Math.max(0,...S.preq.map(p=>parseInt(String(p.no||'').replace(/\D/g,''))||0))+1).padStart(4,'0');
-const PRB={pending:['Awaiting approval','a'],approved:['Approved','g'],rejected:['Rejected','r'],cancelled:['Cancelled','n']};
+const PRB={draft:['Needs invoice prices','a'],pending:['Awaiting approval','a'],approved:['Approved','g'],rejected:['Rejected','r'],cancelled:['Cancelled','n']};
 function procurement(){if(bulk)return bulkPage();if(spMode)return suppliers();const full=ROLE=='full',can=full||PROCM,mp=posStockMap(),cn=k=>k=='all'?S.preq.length:S.preq.filter(p=>prState(p)==k).length,
  L=[...S.preq].sort((a,b)=>b.id-a.id).filter(p=>prFilter=='all'||prState(p)==prFilter),me=ME;
  return `<h1>Procurement</h1>${can?'<button class="p" onclick="prNew()">New purchase request</button><button onclick="bulkOpen()" style="margin-top:8px;width:100%">Bulk order: several items, one PDF</button><button onclick="spOpen()" style="margin-top:8px;width:100%">Suppliers and prices</button>':''}
- <div class="seg" style="margin-top:12px">${[['pending','Awaiting'],['approved','Approved'],['rejected','Rejected'],['all','All']].map(k=>`<button class="${prFilter==k[0]?'on':''}" onclick="prFilter='${k[0]}';show()">${k[1]} (${cn(k[0])})</button>`).join('')}</div>
+ <div class="seg" style="margin-top:12px">${[['draft','Needs prices'],['pending','Awaiting'],['approved','Approved'],['rejected','Rejected'],['all','All']].map(k=>`<button class="${prFilter==k[0]?'on':''}" onclick="prFilter='${k[0]}';show()">${k[1]} (${cn(k[0])})</button>`).join('')}</div>
  <div style="margin-top:12px">${L.length?L.map(p=>{const s=prState(p),vs=S.pvote.filter(v=>v.preq==p.id),ap=vs.filter(v=>v.vote=='approve').length,voted=vs.some(v=>String(v.email).toLowerCase()==me),mine=String(p.by||'').toLowerCase()==me;
   return `<div class="card"><div class="row" style="border:0;padding:0"><b>${esc(p.no)}</b><span class="bd b-${PRB[s][1]}">${PRB[s][0]}</span></div><div style="margin:4px 0"><b>${esc(p.desc)}</b></div>${p.bulk?bulkLines(p):''}${trackHtml(p)}
   <div class="mut">${({stock:'Stock',asset:'Asset',expense:'Expense'})[p.type]||''}${p.item?' · '+esc(p.item)+(p.qty?' × '+p.qty:''):''} · Estimated ${f(+p.est)}${p.supplier?' · '+esc(p.supplier):''}${p.needed?' · Needed by '+p.needed:''}</div>
   ${(p.quotes||[]).length?`<div class="mut">Quotes: ${p.quotes.map((q,i)=>(i==p.chosen?'<b>':'')+esc(q.supplier)+' '+f(q.unit)+(i==p.chosen?'</b>':'')).join(' · ')}${p.why?' · Reason: '+esc(p.why):''}</div>`:''}${S.grn.some(g=>g.preq==p.id)?'<div class="mut pos">Received by the stock office</div>':''}<div class="mut">Requested by ${esc(p.byName||who(p.by))} on ${p.date}</div>${p.reason?`<div class="mut">Reason: ${esc(p.reason)}</div>`:''}${p.item&&(p.item in mp)?`<div class="mut">In stock now: ${fq(mp[p.item])}</div>`:''}
   ${vs.map(v=>`<div class="mut"><b class="${v.vote=='approve'?'pos':'neg'}">${v.vote=='approve'?'Approved':'Rejected'}</b> by ${esc(v.name||who(v.email))} · ${v.date}${v.comment?' · “'+esc(v.comment)+'”':''}</div>`).join('')}
   ${s=='pending'&&mine?'<div class="mut">You raised this request, so another partner must approve it.</div>':''}${s=='pending'?`<div class="mut">${ap} of ${Math.min(needAp(),Math.max(1,eligible(p).length||1))} approvals needed</div>`:''}${s=='approved'?`<div class="mut">${+p.spent?'Purchased so far: '+f(+p.spent):'Waiting for the partners to fund the purchase'}</div>`:''}
-  <div class="seg" style="margin-top:8px">${s=='pending'&&full&&!voted&&!mine?`<button onclick="prVote(${p.id})">Approve / reject</button>`:''}${s=='pending'&&full?`<button onclick="prCancel(${p.id})">Cancel</button>`:''}</div></div>`}).join(''):'<p class="mut">Nothing here yet.</p>'}</div>${priceBoard()}${EMPL?acctBlock():''}`}
+  <div class="seg" style="margin-top:8px">${s=='draft'&&p.web?`<div class="mut" style="font-weight:600">Created automatically for web order ${esc(p.web)}. Prices are estimates from past purchases. Enter the supplier’s invoice prices, then it goes to the partners.</div>`:''}${s=='draft'&&can?`<button class="on" onclick="prPrice(${p.id})">Enter invoice prices</button>`:''}${s=='draft'&&full?`<button onclick="prCancel(${p.id})">Cancel</button>`:''}${s=='pending'&&full&&!voted&&!mine?`<button onclick="prVote(${p.id})">Approve / reject</button>`:''}${s=='pending'&&full?`<button onclick="prCancel(${p.id})">Cancel</button>`:''}</div></div>`}).join(''):'<p class="mut">Nothing here yet.</p>'}</div>${priceBoard()}${EMPL?acctBlock():''}`}
 const nk2=x=>String(x||'').trim().toLowerCase();
 function priceHist(name){return latestBy(pricePoints({tx:S.tx,preq:S.preq,sprice:S.sprice}),name).map(o=>({supplier:o.sup,unit:o.price,date:o.date,src:o.src}))}
 function priceBoard(){const pts=pricePoints({tx:S.tx,preq:S.preq,sprice:S.sprice}),names=[...new Map(pts.map(o=>[nk(o.item),o.item])).values()].sort();return `<h2>Supplier price comparison</h2><div class="card">${names.length?names.slice(0,25).map(n=>{const h=latestBy(pts,n);return `<div class="row" style="display:block"><b>${esc(n)}</b><div class="mut">${h.map((x,i)=>`${i?'<span> · </span>':''}${i==0&&h.length>1?'<b class="pos">':''}${esc(x.sup)} ${f(x.price)}${i==0&&h.length>1?'</b>':''}`).join('')}</div></div>`}).join(''):'<p class="mut" style="margin:0">Prices appear here after the first request, purchase or price list entry.</p>'}</div>`}
@@ -702,7 +702,7 @@ function pushBanner(){return (pushState=='off'&&pushOK()&&Notification.permissio
 /*SUP-PURE-START*/
 const nk=x=>String(x||'').trim().toLowerCase();
 function pricePoints(D){const out=[];(D.tx||[]).forEach(t=>{if(t._pos||!t.party||!t.item||!(+t.qty>0))return;if(t.type=='stockc'||t.type=='stock')out.push({sup:t.party,item:t.item,price:+t.amt/+t.qty,date:t.date,src:'purchase'})});
- (D.preq||[]).forEach(p=>{if(p.bulk)(p.lines||[]).forEach(l=>{out.push({sup:p.supplier,item:l.item,price:+l.unit,date:p.date,src:'quote'});if(l.asup&&+l.aunit>0)out.push({sup:l.asup,item:l.item,price:+l.aunit,date:p.date,src:'quote'})});else(p.quotes||[]).forEach(q=>{if(q.supplier&&+q.unit>0)out.push({sup:q.supplier,item:p.item||p.desc,price:+q.unit,date:p.date,src:'quote'})})});
+ (D.preq||[]).forEach(p=>{if(p.status=='draft'||p.cancelled)return;if(p.bulk)(p.lines||[]).forEach(l=>{out.push({sup:p.supplier,item:l.item,price:+l.unit,date:p.date,src:'quote'});if(l.asup&&+l.aunit>0)out.push({sup:l.asup,item:l.item,price:+l.aunit,date:p.date,src:'quote'})});else(p.quotes||[]).forEach(q=>{if(q.supplier&&+q.unit>0)out.push({sup:q.supplier,item:p.item||p.desc,price:+q.unit,date:p.date,src:'quote'})})});
  (D.sprice||[]).forEach(x=>out.push({sup:x.sup,item:x.item,price:+x.price,date:x.date,src:x.kind=='inquiry'?'inquiry':'price list',id:x.id,note:x.note}));return out.filter(o=>o.sup&&o.item&&o.price>0)}
 function latestBy(pts,item){const m={};pts.filter(o=>nk(o.item)==nk(item)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0).forEach(o=>{m[nk(o.sup)]=o});return Object.values(m).sort((a,b)=>a.price-b.price)}
 function compareItems(pts){return [...new Set(pts.map(o=>nk(o.item)))].map(k=>({key:k,name:(pts.find(o=>nk(o.item)==k)||{}).item,offers:latestBy(pts,k)})).filter(x=>x.offers.length>=2).map(x=>{const w=x.offers[x.offers.length-1].price,b=x.offers[0].price;return{...x,best:x.offers[0],spread:w>0?(w-b)/w*100:0}}).sort((a,b)=>b.spread-a.spread)}
@@ -1232,6 +1232,7 @@ async function woLoad(){if(!sb)return;try{const {data,error}=await sb.from('web_
  try{if(Date.now()-woChk>300000){woChk=Date.now();await sb.rpc('wo_run_delay_check')}const dl=await sb.rpc('wo_delays');if(!dl.error)WDLA=dl.data||[]}catch(e){}
  try{const st=await sb.rpc('wo_get_settings');if(!st.error)WSET=st.data||[]}catch(e){}
  await woShopLoad();
+ try{woAutoPR()}catch(e){}
  if(woSel){const e=await sb.from('web_order_events').select('*').eq('order_id',woSel).order('at');woEv=e.data||[]}
  schedRender()}catch(e){woErr=String((e&&e.message)||e);schedRender()}}
 function woBoot(){if(woOn)return;woOn=true;woLoad();const kick=()=>{clearTimeout(woTm);woTm=setTimeout(woLoad,500)};
@@ -1321,7 +1322,7 @@ function woSrcLine(o,x,can){const buy=Math.max(0,x.need-x.have),pts=latestBy(woP
  const cm=can&&pts.length?`<div class="mut">Suppliers: ${pts.map((q,i)=>(i==0?'<b>':'')+esc(q.sup)+' '+f(q.price)+(i==0?' (cheapest)</b>':'')).join(' · ')}</div>`:(can?'<div class="mut">No supplier price on record yet. Get at least two prices.</div>':'');
  const sel=WOM.includes(ROLE)&&(o.web_order_lines||[]).find(l=>nk(l.item||'')==nk(x.item)&&l.kind!='component'),sell=sel?+sel.unit_price:0,cst=woCost(x.item);
  const mg=sell>0&&cst&&WOM.includes(ROLE)?`<div class="mut">Sells at ${f(sell)}, costs about ${f(cst.unit)} · margin ${((sell-cst.unit)/sell*100).toFixed(0)}%</div>`:'';
- const pr=prs.map(p=>{const st=pStage(p),lg=plogs(p.id).slice(-1)[0];return `<div class="mut">${esc(p.no)} · ${p.supplier?esc(p.supplier)+' · ':''}${st<0?(prState(p)=='rejected'?'rejected':'cancelled'):PSTG[st]}${lg&&lg.exp?' · expected '+esc(lg.exp):''}${st==5?' · goods received':''}</div>`}).join('');
+ const pr=prs.map(p=>{const st=pStage(p),lg=plogs(p.id).slice(-1)[0];return `<div class="mut">${esc(p.no)} · ${p.supplier?esc(p.supplier)+' · ':''}${st<0?(prState(p)=='rejected'?'rejected':'cancelled'):(prState(p)=='draft'?'created automatically, waiting for invoice prices':PSTG[st])}${lg&&lg.exp?' · expected '+esc(lg.exp):''}${st==5?' · goods received':''}</div>`}).join('');
  return `<div class="row" style="align-items:flex-start"><span>${esc(x.item)}<div class="mut">have ${x.have} · need ${x.need} · buy ${buy}</div>${cm}${mg}${pr}</span>${can&&o.sourcing!='received'&&!prs.some(p=>pStage(p)>=0)?`<button class="x" onclick='prNew(${JSON.stringify(pre).replace(/'/g,"&#39;")})'>Raise purchase request</button>`:''}</div>`}
 
 const WOTPL=[
@@ -1345,6 +1346,34 @@ function woMsg(id){const o=WO.find(x=>x.id==id);if(!o)return;const d=document.cr
  d.querySelector('#wm_c').onclick=()=>d.remove();
  d.querySelector('#wm_s').onclick=async()=>{const v=ok();if(!v)return;d.remove();await woRpc('wo_note',{p_order:id,p_text:v,p_visible:true},'The customer will see this on their tracking page.')};
  d.querySelector('#wm_w').onclick=async()=>{const v=ok();if(!v)return;let n=String(o.phone||'').replace(/\D/g,'');if(n[0]=='0')n='256'+n.slice(1);window.open('https://wa.me/'+n+'?text='+encodeURIComponent(v),'_blank','noopener');d.remove();await woRpc('wo_note',{p_order:id,p_text:'WhatsApp message prepared for the customer: '+v,p_visible:false})}}
+
+/* ===== Stage 3b: automatic purchase requests for web orders that need buying ===== */
+let woAutoBusy=false;
+function woAutoPR(){if(woAutoBusy||window.__NOAUTOPR||typeof S!='object'||!S||!Array.isArray(S.preq)||!(ROLE=='full'||PROCM))return;woAutoBusy=true;
+ try{let n=0;
+  WO.forEach(o=>{const L=woShort(o).map(x=>({item:x.item,qty:Math.max(0,x.need-x.have)})).filter(x=>x.qty>0),mine=woPRs(o);
+   if(o.status=='cancelled'){mine.forEach(p=>{if(p.status=='draft'&&!p.cancelled){p.cancelled=true;n++}});return}
+   if(o.status!='paid'||o.sourcing!='to_buy'||!L.length||mine.some(p=>!p.cancelled))return;
+   const rows=L.map(x=>{const c=latestBy(woPts(x.item),x.item)[0];return {item:x.item,qty:x.qty,unit:c?Math.round(c.price):0,sup:c?c.sup:'',hist:!!c}}),est=sum(rows.map(r=>r.qty*r.unit));
+   const base={id:nid(),no:prNo(),date:TD(),by:ME,byName:'Web order '+o.no,type:'stock',status:'draft',auto:true,web:o.no,needed:'',reason:'Customer order '+o.no+' needs this to be bought.',est};
+   let p,desc;
+   if(rows.length==1){const r=rows[0];desc=r.item+' for web order '+o.no;p={...base,desc,item:r.item,qty:r.qty,supplier:r.sup,unit:r.unit,quotes:r.hist?[{supplier:r.sup,unit:r.unit}]:[],chosen:0,why:''}}
+   else{const cnt={};rows.forEach(r=>{if(r.sup)cnt[r.sup]=(cnt[r.sup]||0)+1});const sup=Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a])[0]||'';
+    desc='Bulk order · '+rows.length+' items · web order '+o.no;p={...base,bulk:true,desc,supplier:sup,item:'',qty:sum(rows.map(r=>r.qty)),lines:rows.map(r=>({item:r.item,desc:r.item,qty:r.qty,unit:r.unit,asup:'',aunit:0,note:'',hist:r.hist}))}}
+   S.preq.push(p);n++;const tx='New '+(p.bulk?'bulk ':'')+'purchase request '+p.no+' was created from web order '+o.no+' ('+rows.map(r=>r.item+' × '+r.qty).join(', ')+'). Procurement: please enter the supplier’s invoice prices.';try{notify('proc',tx,'procurement');notify('full',tx,'procurement')}catch(e){}});
+  if(n){save();schedRender()}}finally{woAutoBusy=false}}
+async function prPrice(id){const p=S.preq.find(x=>x.id==id);if(!p)return;
+ const hist=it=>priceHist(it)[0]||null,F=[{k:'sup',l:'Supplier on the invoice',type:'text',v:p.supplier||''}];
+ const rows=p.bulk?p.lines:[{item:p.item,qty:p.qty,unit:p.unit}];
+ rows.forEach((r,i)=>{const h=hist(r.item);F.push({k:'u'+i,l:r.item+' × '+r.qty+': invoice price per unit'+(h?' (last paid '+f(h.unit)+' to '+h.supplier+')':' (no earlier price)'),type:'number',v:r.unit?String(r.unit):''})});
+ F.push({k:'why',l:'If any price is more than 5% above the last price paid, say why',type:'text',v:''});
+ const v=await askForm('Invoice prices · '+p.no,F);if(!v)return;
+ const sup=(v.sup||'').trim();if(!sup)return toast('Enter the supplier.');
+ const u=rows.map((r,i)=>+v['u'+i]);if(u.some(x=>!(x>0)))return toast('Enter every invoice price.');
+ const hi=rows.filter((r,i)=>{const h=hist(r.item);return h&&u[i]>h.unit*1.05});if(hi.length&&!(v.why||'').trim())return toast('Some prices are higher than before. Say why.');
+ if(p.bulk){p.lines=p.lines.map((l,i)=>{const o=latestBy(pricePoints({tx:S.tx,preq:S.preq,sprice:S.sprice}),l.item).filter(x=>nk(x.sup)!=nk(sup))[0];return {...l,unit:u[i],asup:o?o.sup:'',aunit:o?o.price:0,note:(o&&o.price<u[i])?(v.why||'').trim():''}});p.est=bulkTot(p);p.supplier=sup}
+ else{const h=hist(p.item);p.quotes=[...(h&&nk(h.supplier)!=nk(sup)?[{supplier:h.supplier,unit:h.unit}]:[]),{supplier:sup,unit:u[0]}];p.chosen=p.quotes.length-1;p.unit=u[0];p.supplier=sup;p.est=r2(p.qty*u[0]);p.why=(v.why||'').trim()}
+ p.status='pending';p.priced=true;const tx='Purchase request '+p.no+' ('+f(p.est)+') for web order '+p.web+' has invoice prices and is waiting for your approval.';notify('full',tx,'procurement');save();show();toast('Sent to the partners.');waPrompt('full',tx)}
 async function woNote(id,vis){const v=await askForm(vis?'Message the customer (they will see it)':'Internal note',[{k:'t',l:vis?'Message':'Note',type:'text',v:''}]);if(!v||!v.t.trim())return;await woRpc('wo_note',{p_order:id,p_text:v.t.trim(),p_visible:!!vis},'Saved.')}
 function woAdmin(){return `<h2>Website setup</h2><div class="card"><div class="mut">The website sells the products marked “Sell on the website” (edit a product to change this) at the price you set here. For a promotion, set a percent off on the product.</div><button style="margin-top:8px" onclick="woAllWeb()">Show all active products on the website</button></div>
  <div class="card"><div class="row" style="border:0;padding:0"><b>Website combos</b><button onclick="woComboEdit('')">Add combo</button></div>${WOC.length?WOC.map(c=>`<div class="row"><div><b>${esc(c.name)}</b>${c.active?'':' <span class="mut">(hidden)</span>'}<div class="mut">${(c.items||[]).map(i=>i.qty+'× '+esc((S.prods.find(p=>String(p.id)==String(i.pid))||{}).name||'?')).join(', ')}</div></div><div class="num">${f(+c.price)}<br><button class="x" onclick="woComboEdit('${c.id}')">Edit</button></div></div>`).join(''):'<div class="mut" style="margin-top:6px">No combos yet.</div>'}</div>`}
