@@ -4,7 +4,7 @@
   'use strict';
   const B = window.BI, PAL = ['#8b1e3f', '#c9a227', '#2b7a78', '#3b5b92', '#c0562f', '#6b8e23', '#7a4e9c', '#555555'];
   const V = { tab: 'overview', pre: '30', from: '', to: '', grain: 'day', chan: 'all', item: '', data: null, loading: false, err: '', at: 0, sel: null, ctype: {}, mkt: null };
-  const TABS = [['overview', 'Overview', 'all'], ['sales', 'Sales', 'sales'], ['inventory', 'Inventory', 'inv'], ['customers', 'Customers', 'sens'], ['finance', 'Finance', 'sens'], ['marketing', 'Marketing', 'sens'], ['delivery', 'Delivery', 'del'], ['procurement', 'Procurement', 'proc'], ['quality', 'Data quality', 'all']];
+  const TABS = [['overview', 'Overview', 'all'], ['sales', 'Sales', 'sales'], ['inventory', 'Inventory', 'inv'], ['customers', 'Customers', 'sens'], ['finance', 'Finance', 'sens'], ['stats', 'Statistics', 'sens'], ['marketing', 'Marketing', 'sens'], ['delivery', 'Delivery', 'del'], ['procurement', 'Procurement', 'proc'], ['quality', 'Data quality', 'all']];
   const ROLEMAP = { full: ['all', 'sales', 'inv', 'sens', 'del', 'proc'], view: ['all', 'sales', 'inv', 'sens', 'del', 'proc'], acct: ['all', 'sales', 'inv', 'sens', 'del', 'proc'], shop: ['sales', 'del'], stock: ['inv', 'del'], proc: ['proc', 'inv'] };
   const can = k => (ROLEMAP[ROLE] || []).includes(k);
   const tabsFor = () => TABS.filter(t => can(t[2]));
@@ -254,11 +254,15 @@
     return h;
   }
 
+  function statsTab() {
+    if (!window.BISTATS) { if (!V.sLoad) { V.sLoad = lib('bi-stats.js?v=1').then(() => schedRender()).catch(e => { V.sLoad = null; V.err = 'Could not load bi-stats.js: ' + e.message; schedRender(); }); } return controls() + '<p class="mut">Loading the statistics tools…</p>'; }
+    return window.BISTATS.page();
+  }
   /* ---------- page ---------- */
   function page() {
     const tabs = tabsFor(); if (!tabs.length) return '<p class="mut">Analysis is not available for your role.</p>'; if (!tabs.some(t => t[0] === V.tab)) V.tab = ({ proc: 'procurement', shop: 'sales', stock: 'inventory' })[ROLE] || tabs[0][0];
     if (!V.data && !V.loading) load();
-    const body = ({ overview, sales: salesTab, inventory, customers, finance, marketing, delivery, procurement: procurementTab, quality })[V.tab]();
+    const body = ({ overview, sales: salesTab, inventory, customers, finance, stats: statsTab, marketing, delivery, procurement: procurementTab, quality })[V.tab]();
     return `<h1>Analysis</h1><div class="seg noprint" style="flex-wrap:wrap">${tabs.map(t => `<button class="${V.tab === t[0] ? 'on' : ''}" onclick="biTab('${t[0]}')">${t[1]}</button>`).join('')}</div>${body}`;
   }
 
@@ -315,5 +319,5 @@
     if (v.outcome !== 'delivered' && !v.why.trim()) return toast('Say why it failed.'); if (+v.fee < 0 || +v.cost < 0 || +v.km < 0) return toast('Amounts cannot be negative.');
     try { await rpcOrThrow(sb.rpc('bi_delivery_save', { p_order: woId, p_rider: v.rider.trim(), p_arrangement: v.arr, p_fee: +v.fee || 0, p_cost: +v.cost || 0, p_km: v.km === '' ? null : +v.km, p_outcome: v.outcome, p_reason: v.why.trim() })); toast('Delivery recorded.'); V.data = null; } catch (e) { toast(String(e.message || e)); }
   };
-  window.BIUI = { page, V, range, sales, tot, findings };
+  window.BIUI = { page, V, range, sales, tot, findings, chart, controls, note, warn, tbl, explain, grid, kpi, money, num, pctS, keyOf, BIC, load, cost, colOf, delta, dl, csvEsc };
 })();
