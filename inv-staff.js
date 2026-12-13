@@ -48,14 +48,14 @@ const refresh=async()=>{await load();if(IV.tab==='cmp')await loadCmp();schedRend
 async function act(fn,ok){if(IV.busy)return;IV.busy=true;try{const r=await fn();if(ok)toast(ok);await refresh();return r}catch(e){toast(msg(e))}finally{IV.busy=false;schedRender()}}
 
 /* ---------- pages ---------- */
-function head(){
+function head(emb){
   const ts=myTabs();if(!ts.includes(IV.tab))IV.tab=ts[0];
-  return `<h1>Inventory control</h1><div class="card" style="border-left:4px solid var(--ac,#2a6)"><b>Shadow mode.</b> <span class="mut">This is a second set of books for checking only. It changes nothing in your stock screens, the shop or the website.</span></div>`+
+  return (emb?'':'<h1>Inventory control</h1>')+`<div class="card" style="border-left:4px solid var(--ac,#2a6)"><b>Shadow mode.</b> <span class="mut">This is a second set of books for checking only. It changes nothing in your stock screens, the shop or the website.</span></div>`+
    `<div class="seg" style="flex-wrap:wrap">${ts.map(t=>`<button class="${IV.tab===t?'on':''}" onclick="ivxTab('${t}')">${TL[t]}</button>`).join('')}</div>`}
-function page(){
+function page(emb){
   if(!myTabs().length)return '<p class="mut">Inventory control is not available for your role.</p>';
-  if(!IV.loaded){if(!IV.loading){IV.loading=true;load().then(()=>{IV.loading=false;schedRender()})}return '<h1>Inventory control</h1><p class="mut">Loading…</p>'}
-  let h=head();
+  if(!IV.loaded){if(!IV.loading){IV.loading=true;load().then(()=>{IV.loading=false;schedRender()})}return (emb?'':'<h1>Inventory control</h1>')+'<p class="mut">Loading…</p>'}
+  let h=head(emb);
   if(IV.err)h+=`<div class="warn">${esc(IV.err)}${/not installed/.test(IV.err)?' Run inv-1-foundation.sql in the management Supabase project (see the install notes).':''}</div>`;
   if(/not installed/.test(IV.err))return h;
   const f={over,items,names,sup,cmp,cnt,cost}[IV.tab];
