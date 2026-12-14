@@ -7,6 +7,25 @@
 const IV={tab:'over',loaded:false,loading:false,err:'',items:[],alias:[],sup:[],onh:{},log:null,cost:[],corr:[],aud:[],rec:null,busy:false,q:'',unm:[]};
 const TABS={full:['over','items','names','sup','cmp','cnt','cost'],view:['over','items','names','sup','cmp','cost'],acct:['over','items','names','sup','cmp','cost'],stock:['items','cnt'],proc:['items','sup','cost'],shop:['cost']};
 const TL={over:'Overview',items:'Stock items',names:'Names',sup:'Suppliers',cmp:'Compare',cnt:'Stocktake',cost:'Costs and fixes'};
+const CONF=[
+ {name:'Jagermeister',a:['jagermeister','Jagermeister']},
+ {name:'ROBERTSON 750ML',size:'750ml',a:['Robertson','ROBERTSON 750ML']},
+ {name:'Rwenzori box',pack:24,unit:'box',a:['Rwenzori','Rwenzori box']},
+ {name:'Beer crate (mix)',unit:'crate',a:['Beer crate','Beer crate (mix)']},
+ {name:'Soda Carton',unit:'carton',a:['Soda carton','Soda Carton']},
+ {name:'BOND 7 (750ML)',size:'750ml',a:['Bond 7','BOND 7 (750ML)']},
+ {name:'Smirnoff 350ml (6 pack)',size:'350ml',unit:'6 pack',a:['SMINOFF 350ml','SMINOFF 350ml (6 pack)','Smirnoff 350ml (6 pack)']},
+ {name:'Smirnoff Spicy Tamarind Vodka',size:'750ml',a:['Smirnoff Spicy Tamarind Vodka','SMIRNOFF SPICY TAMARIND VODKA','SMINOFF SPICY TAMARIND 750ML']},
+ {name:'Captain Morgan Gold 750ml',size:'750ml',a:['Captain Morgan Gold','Captain Morgan Gold 750ml','CAPTAIN MORGAN GOLD 750ML']},
+ {name:'Smirnoff 750ml',size:'750ml',a:['Smirnoff','SMINOFF 750ML','SMIRNOFF 750ML']},
+ {name:'Belaire (Gold)',a:['Balaire','Luc Balaire','BELAIRE Gold']},
+ {name:'Four Cousins Dry Red',flavour:'Dry',a:['Four Cousins Dry Red']},
+ {name:'Four Cousins Sweet Red',flavour:'Sweet',a:['Four Cousins Sweet Red']},
+ {name:'NAMAQUA SWEET RED WINE',flavour:'Sweet',a:['NAMAQUA SWEET RED WINE']},
+ {name:'Namaqua dry red',flavour:'Dry',a:['Namaqua dry red']}];
+/* the list the existing Stock page shows, read from the app itself (read only) */
+function appStock(){try{return (typeof invItems==='function'?invItems():[]).map(x=>({name:x.name,onhand:+x.onhand||0}))}catch(e){return []}}
+const appOn=()=>{const m={};appStock().forEach(x=>m[x.name]=x.onhand);return m};
 const myTabs=()=>TABS[ROLE]||[];
 const isP=()=>ROLE==='full';
 const canCount=()=>ROLE==='full'||ROLE==='stock';
@@ -82,20 +101,30 @@ function over(){
   if(IV.aud.length)h+='<h2>Recent activity</h2><div class="card">'+IV.aud.slice(0,12).map(a=>`<div class="row" style="display:block"><b>${esc(a.action)}</b> ${esc((a.entity||'').replace('inv_',''))} <span class="mut">${esc(a.by_who||'')} · ${esc(dt(a.at))}</span></div>`).join('')+'</div>';
   return h}
 
+const sum=a=>a.reduce((x,y)=>x+y,0);
+let AP={};
 function itemCard(it){
   const o=IV.onh[it.id]||{},na=IV.alias.filter(a=>a.item_id===it.id).length,idx=IV.items.indexOf(it);
   const tags=[it.size,it.flavour,it.category].filter(Boolean).map(x=>`<span class="bd">${esc(x)}</span>`).join(' ');
   return `<div class="card"><div class="row" style="border:0;padding:0"><b>${esc(it.name)}</b>${it.status==='retired'?'<span class="bd">retired</span>':''}</div>
    <div>${tags||'<span class="mut">no size, flavour or category yet</span>'}</div>
    <div class="mut">Pack: ${n0(it.pack_size)} per ${esc(it.pack_unit)} · ${na} name${na===1?'':'s'} mapped</div>
+   <div>Your Stock page shows: <b>${n0(sum(IV.alias.filter(a=>a.item_id===it.id).map(a=>AP[a.name]||0)))}</b></div>
    <div>Shadow ledger on hand: <b>${o.onhand==null?'-':n0(o.onhand)}</b> <span class="mut">${o.count_date?'counted '+esc(dd(o.count_date)):'not counted yet'}</span></div>
    ${it.notes?`<div class="mut">${esc(it.notes)}</div>`:''}${isP()?`<div class="seg" style="margin-top:6px"><button onclick="ivxEditItem(${idx})">Edit</button></div>`:''}</div>`}
-function listItems(){const q=IV.q.trim().toLowerCase();const L=IV.items.filter(i=>!q||[i.name,i.size,i.flavour,i.category].join(' ').toLowerCase().includes(q));
+function listItems(){AP=appOn();const q=IV.q.trim().toLowerCase();const L=IV.items.filter(i=>!q||[i.name,i.size,i.flavour,i.category].join(' ').toLowerCase().includes(q));
   return L.length?L.map(itemCard).join(''):'<p class="mut">No stock items match.</p>'}
 function items(){
-  return `<div class="seg"><input id="ivq" placeholder="Search stock items" value="${esc(IV.q)}" oninput="ivxSearch(this.value)" style="flex:1">${isP()?'<button class="on" onclick="ivxAddItem()">Add item</button>':''}</div>
-   <p class="mut">Size, flavour and category live here, not in the name. Changing them never changes a website product.</p><div id="ivlist">${listItems()}</div>`}
-
+  AP=appOn();const am={};IV.alias.forEach(x=>am[x.name]=1);const unl=appStock().filter(x=>!am[x.name]);
+  let h='';
+  if(unl.length||!IV.items.length){
+    h+=`<div class="card" style="border-left:4px solid var(--ac,#a80)"><b>Your Stock page lists ${appStock().length} item${appStock().length===1?'':'s'}.</b> ${unl.length?unl.length+' of them '+(unl.length===1?'is':'are')+' not in Inventory control yet.':''}
+      <div class="mut">One button brings in your stock exactly as you list it today, and joins the spellings you already confirmed (for example Soda carton and Soda Carton). Nothing on your Stock page, the shop or the website changes.</div>
+      ${isP()?'<div class="seg" style="margin-top:8px"><button class="on" onclick="ivxBringIn()">Bring in my current stock</button></div>':'<div class="mut">A partner can do this.</div>'}</div>`}
+  h+=`<div class="seg"><input id="ivq" placeholder="Search stock items" value="${esc(IV.q)}" oninput="ivxSearch(this.value)" style="flex:1">${isP()?'<button onclick="ivxAddItem()">Add item</button>':''}</div>
+   <p class="mut">Size, flavour and category live here, not in the name. Changing them never changes a website product.</p><div id="ivlist">${listItems()}</div>`;
+  if(unl.length)h+=`<h2>Not linked yet</h2>`+unl.map(x=>`<div class="card"><div class="row" style="border:0;padding:0"><b>${esc(x.name)}</b><span class="mut">Stock page: ${n0(x.onhand)}</span></div></div>`).join('');
+  return h}
 function names(){
   let h='<h2>Waiting for a decision</h2>';
   if(!IV.log)h+='<p class="mut">Run the replay first (Overview tab). It lists every name used in your history that is not mapped yet.</p>';
@@ -114,16 +143,16 @@ function sup(){
 
 function cmp(){
   if(IV.rec===null){loadCmp().then(schedRender);return '<p class="mut">Comparing…</p>'}
-  const R=IV.rec;if(!R.length)return '<p class="mut">No stock items yet.</p>';
-  let h='<p class="mut">Ledger = the shadow ledger. Database = the figure the website order system uses today. A difference is not an error to fix here; it tells us where names or counts still disagree.</p>';
-  h+=R.map(r=>{const d=r.in_database?n0(r.database)-n0(r.ledger):null;let note='';
-    if(!r.in_database)note='Not in the database stock figure yet.';
-    else if(d===0)note='Same.';
-    else{note='Different.';
-      if((r.aliases||[]).length>1)note+=' The database keeps the '+r.aliases.length+' spellings apart; the ledger adds them together.';
-      if(r.cancelled_release_qty>0)note+=' '+n0(r.cancelled_release_qty)+' units were released on cancelled orders. The ledger ignores those; the database function does not check for cancellation.';
-      if((r.aliases||[]).length<=1&&!(r.cancelled_release_qty>0))note+=' Usually a count or a purchase the database has not seen.'}
-    return `<div class="card"><b>${esc(r.name)}</b><div class="row" style="border:0;padding:2px 0"><span>Ledger <b>${n0(r.ledger)}</b></span><span>Database <b>${r.in_database?n0(r.database):'-'}</b></span><span>Difference <b>${d==null?'-':n0(d)}</b></span></div><div class="mut">${esc(note)}</div></div>`}).join('');
+  const R=IV.rec;if(!R.length)return '<p class="mut">No stock items yet. Bring in your stock first (Stock items tab).</p>';
+  const ap=appOn();
+  let h='<p class="mut">Ledger = the shadow ledger. Stock page = what your Stock page shows. Database = the figure the website order system uses. A difference is a question to look at, not an error to fix here.</p>';
+  h+=R.map(r=>{const A=r.aliases||[],sp=sum(A.map(a=>ap[a]||0)),inSp=A.some(a=>a in ap),d=n0(r.ledger)-n0(sp);let note='';
+    if(!inSp)note='Not on your Stock page yet.';
+    else if(Math.abs(d)<0.0001)note='The ledger agrees with your Stock page.';
+    else{note='The ledger and your Stock page differ by '+n0(d)+'.';
+      if(A.length>1)note+=' The Stock page keeps the '+A.length+' spellings apart; the ledger adds them together, so sales recorded under another spelling are only taken off here.';
+      if(r.cancelled_release_qty>0)note+=' '+n0(r.cancelled_release_qty)+' units were released on cancelled orders. The ledger ignores those; the app and the database do not check for cancellation.'}
+    return `<div class="card"><b>${esc(r.name)}</b><div class="row" style="border:0;padding:2px 0"><span>Ledger <b>${n0(r.ledger)}</b></span><span>Stock page <b>${inSp?n0(sp):'-'}</b></span><span>Database <b>${r.in_database?n0(r.database):'-'}</b></span></div><div class="mut">${esc(note)}</div></div>`}).join('');
   return h}
 
 function cnt(){
@@ -150,6 +179,22 @@ window.ivxSearch=v=>{IV.q=v;const e=document.getElementById('ivlist');if(e)e.inn
 window.ivxReplay=()=>act(async()=>{const r=await rpc('inv_replay');return r},'Replay finished');
 const itemForm=it=>askForm(it?'Edit stock item':'New stock item',[{k:'name',l:'Name (the name staff will see)',v:it?it.name:''},{k:'size',l:'Size (for example 750ml)',v:it?it.size:''},{k:'flavour',l:'Flavour (for example Sweet, Dry)',v:it?it.flavour:''},{k:'category',l:'Category',v:it?it.category:''},{k:'pack_size',l:'Units in one pack (for example 24 in a box)',type:'number',v:it?it.pack_size:1},{k:'pack_unit',l:'Pack is called (unit, box, carton, crate)',v:it?it.pack_unit:'unit'},...(it?[{k:'status',l:'Status',opts:[['active','Active'],['retired','Retired (hidden from counts)']],sel:it.status}]:[]),{k:'notes',l:'Notes',v:it?it.notes:''}]);
 const clean=v=>{const o={name:(v.name||'').trim(),size:(v.size||'').trim()||null,flavour:(v.flavour||'').trim()||null,category:(v.category||'').trim()||null,pack_size:+v.pack_size||0,pack_unit:(v.pack_unit||'').trim()||'unit',notes:(v.notes||'').trim()||null};if(v.status)o.status=v.status;return o};
+window.ivxBringIn=async()=>{
+  const have=new Set(IV.alias.map(a=>a.name)),low=new Map(IV.items.map(i=>[i.name.trim().toLowerCase(),i.id])),create=new Map(),links=[];
+  const names=[...new Set(appStock().map(x=>x.name).concat(IV.unm.map(u=>u.name)))].filter(n=>n&&!have.has(n));
+  const want=new Set(names);
+  CONF.forEach(g=>{if(!g.a.some(n=>want.has(n)))return;const key=g.name.toLowerCase();
+    if(!low.has(key)&&!create.has(key))create.set(key,{name:g.name,size:g.size||null,flavour:g.flavour||null,pack_size:g.pack||1,pack_unit:g.unit||'unit'});
+    g.a.forEach(n=>{if(!have.has(n)){links.push({name:n,key});have.add(n)}})});
+  names.forEach(n=>{if(have.has(n))return;const key=n.trim().toLowerCase();
+    if(!low.has(key)&&!create.has(key))create.set(key,{name:n.trim(),size:null,flavour:null,pack_size:1,pack_unit:'unit'});links.push({name:n,key});have.add(n)});
+  if(!links.length){toast('Everything on your Stock page is already in Inventory control');return}
+  if(!await askYes('Create '+create.size+' stock item'+(create.size===1?'':'s')+' and link '+links.length+' name'+(links.length===1?'':'s')+'? Your Stock page, the shop and the website are not changed.'))return;
+  act(async()=>{
+    if(create.size){const r=await sb.from('inv_item').insert([...create.values()]).select();if(r.error)throw r.error;(r.data||[]).forEach(i=>low.set(i.name.trim().toLowerCase(),i.id))}
+    const rows=links.map(l=>({name:l.name,item_id:low.get(l.key),note:'brought in from the Stock page'})).filter(x=>x.item_id);
+    const a=await sb.from('inv_alias').insert(rows);if(a.error)throw a.error;
+    await rpc('inv_replay')},'Your stock is in. The shadow ledger has been rebuilt.')};
 window.ivxAddItem=async()=>{const v=await itemForm(null);if(!v)return;const o=clean(v);if(!o.name){toast('Give the item a name');return}if(!(o.pack_size>0)){toast('Pack size must be above zero');return}
   act(async()=>{const r=await sb.from('inv_item').insert(o).select();if(r.error)throw r.error;const id=r.data&&r.data[0]&&r.data[0].id;
     if(id&&!IV.alias.some(a=>a.name===o.name)){const a=await sb.from('inv_alias').insert({name:o.name,item_id:id});if(a.error)throw a.error}},'Item added')};
