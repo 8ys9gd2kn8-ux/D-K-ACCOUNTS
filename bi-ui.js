@@ -17,11 +17,12 @@
   /* ---------- period and filters ---------- */
   function range() {
     const T = TD(); let from, to = T;
-    if (V.pre === 'custom' && V.from && V.to) { from = V.from; to = V.to; }
+    const okD = x => /^\d{4}-\d{2}-\d{2}$/.test(x || '') && !isNaN(new Date(x + 'T00:00:00Z'));
+    if (V.pre === 'custom') { from = okD(V.from) ? V.from : dsh(T, -29); to = okD(V.to) ? V.to : T; if (to < from) { const t = from; from = to; to = t; } }
     else if (V.pre === 'month') from = T.slice(0, 8) + '01';
     else if (V.pre === 'year') from = T.slice(0, 4) + '-01-01';
     else from = dsh(T, -(+V.pre - 1));
-    if (to < from) to = from; const n = ddf(to, from) + 1;
+    const n = ddf(to, from) + 1;
     return { from, to, n, pf: dsh(from, -n), pt: dsh(from, -1) };
   }
   function sales(from, to) { // sales lines after the channel and product filters

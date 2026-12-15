@@ -1404,7 +1404,7 @@ function custreq(){if(!['full','view','acct','shop','proc'].includes(ROLE))retur
 
 /* ===== Business intelligence (Release 1): loaded on demand ===== */
 let biP=null;
-function biLoadP(){if(window.BIUI)return Promise.resolve();return biP||(biP=lib('bi-engine.js?v=1').then(()=>lib('bi-ui.js?v=1')).catch(e=>{biP=null;throw e}))}
+function biLoadP(){if(window.BIUI)return Promise.resolve();return biP||(biP=lib('bi-engine.js?v=1').then(()=>lib('bi-ui.js?v=2')).catch(e=>{biP=null;throw e}))}
 function analysis(){if(!['full','view','acct','shop','stock','proc'].includes(ROLE))return '<p class="mut">Analysis is not available for your role.</p>';
  if(!window.BIUI){biLoadP().then(()=>schedRender()).catch(e=>{const a=$('#app');if(a)a.innerHTML='<h1>Analysis</h1><div class="warn">Could not load the analysis files (bi-engine.js and bi-ui.js must be uploaded next to index.html). '+esc(String(e.message||e))+'</div>'});return '<h1>Analysis</h1><p class="mut">Loading…</p>'}
  try{return BIUI.page()}catch(e){return '<h1>Analysis</h1><div class="warn">Something went wrong building this page: '+esc(String(e.message||e))+'</div>'}}
