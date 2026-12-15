@@ -90,6 +90,7 @@
     <select onchange="biSet('chan',this.value)">${[['all', 'All channels'], ['shop', 'Shop only'], ['web', 'Website only']].map(g => `<option value="${g[0]}" ${V.chan === g[0] ? 'selected' : ''}>${g[1]}</option>`).join('')}</select>
     <select onchange="biSet('item',this.value)"><option value="">All products</option>${items.map(i => `<option ${V.item === i ? 'selected' : ''}>${esc(i)}</option>`).join('')}</select></div>
     <div class="mut" style="font-size:12px">${r.from} to ${r.to} (${r.n} days), compared with ${r.pf} to ${r.pt}. ${V.loading ? 'Loading…' : fresh != null ? 'Extra data updated ' + (fresh < 5 ? 'just now' : fresh + 's ago') + '.' : ''} <button class="x" onclick="biRefresh()">Refresh</button></div>
+    ${can('sens') ? `<div class="seg" style="margin-top:6px;flex-wrap:wrap"><span class="mut" style="align-self:center">Combined report for this period:</span><button class="x" onclick="biCombined('pdf')">PDF</button><button class="x" onclick="biCombined('xlsx')">Excel</button></div>` : ''}
     ${V.err ? warn('Some analysis data could not be loaded. If you have not run bi-1-data-capture.sql yet, marketing, delivery and stock-history sections stay empty. ' + esc(V.err)) : ''}</div>`;
   }
   const costNote = note('Profit uses each product’s average purchase cost today (an estimate, not the cost recorded at the moment of each sale).');
@@ -272,6 +273,15 @@
   g.biTab = t => { V.tab = t; show(); };
   g.biSet = (k, v) => { V[k] = v; if (k === 'pre' && v !== 'custom') { V.from = V.to = ''; } show(); };
   g.biRefresh = () => load(true);
+  g.biCombined = async kind => {
+    if (!can('sens')) return toast('The combined report is for partners and the accountant.');
+    try {
+      toast('Building the report…'); if (!window.COMB) await lib('combined-report.js?v=1');
+      const r = range(), sec = await COMB.build(r.from, r.to), meta = { from: r.from, to: r.to, generated: TD() + ' ' + new Date().toTimeString().slice(0, 5), by: (() => { try { return nameOf(ME) || ME; } catch (x) { return ME || ''; } })() };
+      if (kind === 'xlsx') dl('dk_combined_report_' + r.to + '.xlsx', COMB.xlsx(sec, meta)); else dl('dk_combined_report_' + r.to + '.pdf', COMB.pdf(sec, meta));
+      toast('Report ready.');
+    } catch (e) { toast('Could not build the report: ' + (e && e.message || e)); }
+  };
   g.biType = id => { V.ctype[id] = (V.ctype[id] || BIC[id].type || 'line') === 'bar' ? 'line' : 'bar'; show(); };
   const dl = (name, blob) => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); };
   const csvEsc = v => { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };

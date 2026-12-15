@@ -1141,7 +1141,7 @@ async function resync(){if(!SYNC||flushing||dirty)return;if(RO){reloadRO();retur
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')resync()});
 function subscribe(){try{woBoot()}catch(e){}try{sb.channel('records-live').on('postgres_changes',{event:'*',schema:'public',table:'records'},onRT).subscribe(s=>{if(s=='SUBSCRIBED')setStatus(dirty?'Saving…':'Live')})}catch(e){}}
 /* view-only: three layers (hidden controls, frozen data, blocked clicks); the database refuses writes as well */
-const OKRE=/^(ivx[A-Za-z]*\(|cxv[A-Za-z]*\(|bi(Tab|Set|Refresh|Type|Png|Csv|CsvRows)\(|bs(Set|Tog|Run)\(|sp[A-Z][A-Za-z]*\(|spSel=|fundReceipt\(|push[A-Z][A-Za-z]*\(|ins[A-Za-z]*\(|cu[A-Z][A-Za-z]*\(|evSel=|evCsv\(|svSel=|chatOpen\(|relFunds\(|mmark\(|prFilter=|lossDoc\(|rcptShow\(|tab=|openLoan=|apFilter=|rep\.|togSup\(|togCust\(|apView\(|svView\(|svDl\(|exportReports\(|refreshSaved\(|ex\(|chgPw\(|signOut\()/;
+const OKRE=/^(ivx[A-Za-z]*\(|cxv[A-Za-z]*\(|bi(Tab|Set|Refresh|Type|Png|Csv|CsvRows|Combined)\(|bs(Set|Tog|Run)\(|sp[A-Z][A-Za-z]*\(|spSel=|fundReceipt\(|push[A-Z][A-Za-z]*\(|ins[A-Za-z]*\(|cu[A-Z][A-Za-z]*\(|evSel=|evCsv\(|svSel=|chatOpen\(|relFunds\(|mmark\(|prFilter=|lossDoc\(|rcptShow\(|tab=|openLoan=|apFilter=|rep\.|togSup\(|togCust\(|apView\(|svView\(|svDl\(|exportReports\(|refreshSaved\(|ex\(|chgPw\(|signOut\()/;
 function deepFreeze(o,k){if(k==='msg')return o;if(o&&typeof o=='object'&&!Object.isFrozen(o)){Object.freeze(o);Object.entries(o).forEach(([kk,v])=>deepFreeze(v,kk))}return o}
 const ACCT_TABS=['add','ledger','debts','stock','approvals','reports','savings','seasons','insights','suppliers','chat','analysis'];
 const acctOK=oc=>ROLE=='acct'&&tab=='shop'&&/^(markRecv\(|remUndo\()/.test(String(oc).trim());
@@ -1404,7 +1404,7 @@ function custreq(){if(!['full','view','acct','shop','proc'].includes(ROLE))retur
 
 /* ===== Business intelligence (Release 1): loaded on demand ===== */
 let biP=null;
-function biLoadP(){if(window.BIUI)return Promise.resolve();return biP||(biP=lib('bi-engine.js?v=1').then(()=>lib('bi-ui.js?v=2')).catch(e=>{biP=null;throw e}))}
+function biLoadP(){if(window.BIUI)return Promise.resolve();return biP||(biP=lib('bi-engine.js?v=1').then(()=>lib('bi-ui.js?v=3')).catch(e=>{biP=null;throw e}))}
 function analysis(){if(!['full','view','acct','shop','stock','proc'].includes(ROLE))return '<p class="mut">Analysis is not available for your role.</p>';
  if(!window.BIUI){biLoadP().then(()=>schedRender()).catch(e=>{const a=$('#app');if(a)a.innerHTML='<h1>Analysis</h1><div class="warn">Could not load the analysis files (bi-engine.js and bi-ui.js must be uploaded next to index.html). '+esc(String(e.message||e))+'</div>'});return '<h1>Analysis</h1><p class="mut">Loading…</p>'}
  try{return BIUI.page()}catch(e){return '<h1>Analysis</h1><div class="warn">Something went wrong building this page: '+esc(String(e.message||e))+'</div>'}}
