@@ -210,19 +210,31 @@
         ch.values.forEach((v, i) => { const h = v / mx * bh; RECT(M + i * bw + 3, y + bh - h, bw - 6, Math.max(h, .5), .35); T(M + i * bw + bw / 2, y + bh + 11, ch.labels[i], 7.5, 0, 'r'); });
         T(M, y - 2, 'Sales per month (highest bar = ' + mx.toLocaleString('en-US') + ')', 8.5); y += bh + 26;
       }
-      const rows = s.rows.slice(0, 60), more = s.rows.length - rows.length, nc = s.cols.length;
+      const rows = s.rows.slice(0, 250), more = s.rows.length - rows.length, nc = s.cols.length;
       if (!rows.length) { T(M, y, 'Nothing to show for this period.', 10); y += 16; return; }
-      const SZ = nc > 6 ? 8 : 9, want = s.cols.map((c, i) => Math.max(tw(c.h, SZ, 1), ...rows.map(r => tw(fmt(r[i]), SZ)))), tot = sumA(want), pad = 8;
-      let cw = want.map(x => x + pad); const sc = CW / sumA(cw); cw = cw.map(x => x * sc);
+      const SZ = nc > 6 ? 8 : 9, PAD = 10;
+      // natural width of each column; the first (text) column takes whatever is left over so numbers stay next to their headings
+      const nat = s.cols.map((c, i) => Math.min(c.num ? 140 : 230, Math.max(tw(c.h, SZ, 1), ...rows.map(r => tw(fmt(r[i]), SZ))) + PAD * 2));
+      let cw = nat.slice(); const tot = sumA(cw);
+      if (tot < CW) cw[0] += CW - tot; else { const sc = CW / tot; cw = cw.map(x => x * sc); }
       const xs = []; let ax = M; cw.forEach(w => { xs.push(ax); ax += w; });
-      const header = () => { RECT(M, y - 10, CW, 15, .88); s.cols.forEach((c, i) => c.num ? T(xs[i] + cw[i] - 4, y, clip(c.h, cw[i] - 6, SZ, 1), SZ, 1, 'r') : T(xs[i] + 3, y, clip(c.h, cw[i] - 6, SZ, 1), SZ, 1)); y += 15; };
+      const cell = (i, str, b) => s.cols[i].num ? [str] : wrap(str, cw[i] - PAD * 2 + 4, SZ);
+      const header = () => {
+        const hl = s.cols.map((c, i) => wrap(c.h, cw[i] - PAD * 2 + 4, SZ)), hh = Math.max(...hl.map(l => l.length)) * 11 + 6;
+        RECT(M, y - 9, CW, hh, .86);
+        s.cols.forEach((c, i) => hl[i].forEach((l, k) => c.num ? T(xs[i] + cw[i] - PAD, y + k * 11, l, SZ, 1, 'r') : T(xs[i] + PAD / 2 + 2, y + k * 11, l, SZ, 1)));
+        y += hh - 2;
+      };
       header();
-      rows.forEach(r => {
-        if (y > H - M - 20) { np(); T(M, y + 6, s.title + ' (continued)', 11, 1); y += 24; header(); }
-        r.forEach((v, i) => { const t = fmt(v); s.cols[i].num ? T(xs[i] + cw[i] - 4, y, t, SZ, 0, 'r') : T(xs[i] + 3, y, clip(t, cw[i] - 6, SZ), SZ); });
-        LINE(y + 4, .9); y += 13;
+      rows.forEach((r, ri) => {
+        const cl = r.map((v, i) => s.cols[i].num ? [fmt(v)] : wrap(fmt(v), cw[i] - PAD * 2 + 4, SZ)), n = Math.max(...cl.map(l => l.length)), rh = n * 11 + 5;
+        if (y + rh > H - M - 24) { np(); T(M, y + 6, s.title + ' (continued)', 11, 1); y += 24; header(); }
+        if (ri % 2) RECT(M, y - 9, CW, rh, .965);
+        cl.forEach((ls_, i) => ls_.forEach((l, k) => s.cols[i].num ? T(xs[i] + cw[i] - PAD, y + k * 11, l, SZ, 0, 'r') : T(xs[i] + PAD / 2 + 2, y + k * 11, l, SZ)));
+        y += rh;
       });
-      if (more > 0) { y += 4; T(M, y, '... and ' + more + ' more rows. See the Excel file for every row.', 9); y += 14; }
+      LINE(y - 6, .6); y += 4;
+      if (more > 0) { T(M, y + 6, '... and ' + more + ' more rows. See the Excel file for every row.', 9); y += 18; }
     });
     // footers
     const N = pages.length; pages.forEach((p, i) => { cur = p; T(M, H - 22, 'D&K Beverages combined report ' + meta.from + ' to ' + meta.to, 8); T(W - M, H - 22, 'Page ' + (i + 1) + ' of ' + N, 8, 0, 'r'); });
