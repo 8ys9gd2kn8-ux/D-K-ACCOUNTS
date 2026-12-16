@@ -95,6 +95,30 @@
 
     // 11 stock
     const inv = invItems(to).slice().sort((a, b) => a.name < b.name ? -1 : 1), neg = inv.filter(x => x.onhand < -1e-9).length;
+    // procurement
+    try {
+      const PR = (S.preq || []).filter(p => !p.cancelled && p.date >= from && p.date <= to && p.status !== 'draft');
+      const gOf = p => (S.grn || []).filter(g => g.preq == p.id);
+      const pl = p => p.lines && p.lines.length ? p.lines : [{ item: p.item, desc: p.desc, specTxt: p.specTxt, qty: p.qty, unit: p.unit }];
+      const orders = [], bySup = {};
+      PR.forEach(p => {
+        const G = gOf(p);
+        pl(p).forEach(l => {
+          const acc = sumA(G.flatMap(g => grnLines(g)).filter(x => (x.item || x.desc) == (l.item || l.desc)).map(x => +x.qty || 0));
+          const rej = sumA(G.flatMap(g => grnLines(g)).filter(x => (x.item || x.desc) == (l.item || l.desc)).map(x => +x.rej || 0));
+          orders.push([p.no, p.date, p.supplier || '', l.desc || l.item || '', l.specTxt || '', +l.qty || 0, r0(+l.unit || 0), r0((+l.qty || 0) * (+l.unit || 0)), ({ approved: 'Approved', pending: 'Awaiting approval', rejected: 'Rejected' })[p.status] || p.status || '', acc, rej, Math.max(0, (+l.qty || 0) - acc - rej)]);
+        });
+        const k = p.supplier || '(none)', o = bySup[k] = bySup[k] || { n: 0, v: 0, rec: 0, rej: 0 };
+        o.n++; o.v += +p.est || 0; o.rec += G.length ? sumA(G.map(g => grnCost(g))) : 0; o.rej += sumA(G.map(g => +g.rej || 0));
+      });
+      add('procsup', 'Purchasing by supplier', 'Orders raised in the period. Received value counts accepted goods only, at their cost.', [{ h: 'Supplier' }, { h: 'Orders', num: 1 }, { h: 'Ordered value', num: 1 }, { h: 'Received value', num: 1 }, { h: 'Rejected qty', num: 1 }, { h: 'Owed now', num: 1 }],
+        Object.keys(bySup).sort().map(k => [k, bySup[k].n, r0(bySup[k].v), r0(bySup[k].rec), bySup[k].rej, r0(supBalance(S.tx, k).bal)]));
+      add('procorders', 'Purchase orders in detail', 'One row per ordered item, with its specification (size, pack, flavour). Outstanding = ordered less accepted less rejected.', [{ h: 'Order' }, { h: 'Date' }, { h: 'Supplier' }, { h: 'Item' }, { h: 'Specification' }, { h: 'Qty', num: 1 }, { h: 'Unit price', num: 1 }, { h: 'Total', num: 1 }, { h: 'Status' }, { h: 'Accepted', num: 1 }, { h: 'Rejected', num: 1 }, { h: 'Outstanding', num: 1 }], orders);
+      const rc = [];
+      (S.grn || []).filter(g => g.date >= from && g.date <= to).forEach(g => { const p = S.preq.find(x => x.id == g.preq) || {}; grnLines(g).forEach(l => rc.push([g.no, g.date, p.supplier || '', l.desc || l.item || '', l.specTxt || '', (+l.qty || 0) + (+l.rej || 0), +l.qty || 0, +l.rej || 0, g.cond || '', g.dn || '', g.note || ''])); });
+      add('procrecv', 'Goods received', 'Only accepted goods enter stock.', [{ h: 'Receipt' }, { h: 'Date' }, { h: 'Supplier' }, { h: 'Item' }, { h: 'Specification' }, { h: 'Delivered', num: 1 }, { h: 'Accepted', num: 1 }, { h: 'Rejected', num: 1 }, { h: 'Condition' }, { h: 'Delivery note' }, { h: 'Note' }], rc);
+    } catch (e) { add('procsup', 'Purchasing', 'Could not be built: ' + (e && e.message || e), [{ h: 'Note' }], []); }
+
     add('stock', 'Stock on hand', 'At ' + to + '. ' + (neg ? neg + ' item(s) are below zero, usually a purchase or receipt under a different spelling; they are valued at 0.' : 'No item is below zero.'),
       [{ h: 'Item' }, { h: 'On hand', num: 1 }, { h: 'Average cost', num: 1 }, { h: 'Value', num: 1 }], inv.map(x => [x.name, Math.round(x.onhand * 100) / 100, r0(x.onhand > 0 ? num(x.val) / x.onhand : cost(x.name)), r0(Math.max(0, num(x.val)))]));
 
