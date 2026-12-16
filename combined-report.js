@@ -95,6 +95,21 @@
 
     // 11 stock
     const inv = invItems(to).slice().sort((a, b) => a.name < b.name ? -1 : 1), neg = inv.filter(x => x.onhand < -1e-9).length;
+    // stock flow
+    try {
+      const d0 = dsh(from, -1), A = invItems(d0), B = invItems(to), am = {}; A.forEach(o => am[o.name] = o);
+      const mv = {}, g = n => mv[n] = mv[n] || { rec: 0, ret: 0, lost: 0, rin: 0 };
+      (S.tx || []).forEach(t => { if (t._pos || !t.item || t.date < from || t.date > to) return; const q = +t.qty || 0;
+        if ((t.type == 'stock' || t.type == 'stockc' || t.type == 'stockcap') && !procLinked(t)) g(t.item).rec += q;
+        else if (t.type == 'retout') g(t.item).ret += q; else if (t.type == 'retin') g(t.item).rin += q; else if (t.type == 'loss') g(t.item).lost += q; });
+      (S.grn || []).forEach(gr => { if (gr.date < from || gr.date > to) return; grnLines(gr).forEach(l => { if (l.item) g(l.item).rec += +l.qty || 0; }); });
+      const rows = B.map(o => { const a = am[o.name], op = a ? a.onhand : 0, m = mv[o.name] || { rec: 0, ret: 0, lost: 0, rin: 0 };
+        const sold = Math.max(0, soldAfter(o.name, '', to) - soldAfter(o.name, '', d0)), adj = o.onhand - (op + m.rec + m.rin - m.ret - sold - m.lost);
+        return [o.name, r0(op), r0(m.rec), r0(m.rin), r0(m.ret), r0(sold), r0(m.lost), r0(adj), r0(o.onhand)]; }).filter(r => r.slice(1).some(v => v));
+      add('stockflow', 'Stock flow', 'For each item: stock at the start of the period, goods received, customer returns, returns to suppliers, sold, lost, count corrections, and stock at the end. Corrections are what stock counts changed; they balance the row.',
+        [{ h: 'Item' }, { h: 'Opening', num: 1 }, { h: 'Received', num: 1 }, { h: 'Customer returns', num: 1 }, { h: 'Returned to supplier', num: 1 }, { h: 'Sold', num: 1 }, { h: 'Lost', num: 1 }, { h: 'Count corrections', num: 1 }, { h: 'Closing', num: 1 }], rows);
+    } catch (e) { add('stockflow', 'Stock flow', 'Could not be built: ' + (e && e.message || e), [{ h: 'Note' }], []); }
+
     // procurement
     try {
       const PR = (S.preq || []).filter(p => !p.cancelled && p.date >= from && p.date <= to && p.status !== 'draft');
@@ -206,18 +221,18 @@
 
   /* ---------------------------------------------------------------- PDF writer (Helvetica, no outside library) */
   function pdf(sections, meta) {
-    const W = 595, H = 842, M = 40, CW = W - 2 * M;
+    let W = 595, H = 842, M = 40, CW = W - 2 * M, curLand = false;
     const lat = s => String(s == null ? '' : s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/[^\x20-\x7e\xa0-\xff]/g, '?');
     const esc = s => lat(s).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
     const tw = (s, sz, b) => { let w = 0; for (const ch of lat(s)) w += /[0-9]/.test(ch) ? .556 : ch === ' ' ? .278 : /[A-Z]/.test(ch) ? (b ? .72 : .67) : /[iljI.,:;'|!]/.test(ch) ? .26 : /[mwMW]/.test(ch) ? .8 : b ? .58 : .53; return w * sz; };
     const fmt = (v, c) => typeof v === 'number' ? (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 2 })) : lat(v);
     const clip = (s, w, sz, b) => { s = lat(s); if (tw(s, sz, b) <= w) return s; while (s.length > 1 && tw(s + '...', sz, b) > w) s = s.slice(0, -1); return s + '...'; };
     const pages = []; let cur = null, y = 0;
-    const np = () => { cur = []; pages.push(cur); y = M + 10; };
+    const np = land => { land = !!land; curLand = land; W = land ? 842 : 595; H = land ? 595 : 842; CW = W - 2 * M; cur = []; cur.dims = [W, H]; pages.push(cur); y = M + 10; };
     const T = (x, yy, s, sz, b, al) => { const w = tw(s, sz, b); const xx = al === 'r' ? x - w : x; cur.push(`BT /${b ? 'F2' : 'F1'} ${sz} Tf ${xx.toFixed(1)} ${(H - yy).toFixed(1)} Td (${esc(s)}) Tj ET`); };
     const RECT = (x, yy, w, h, g) => cur.push(`${g} g ${x.toFixed(1)} ${(H - yy - h).toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)} re f 0 g`);
     const LINE = (yy, g) => cur.push(`${g} G 0.5 w ${M} ${(H - yy).toFixed(1)} m ${W - M} ${(H - yy).toFixed(1)} l S 0 G`);
-    const wrap = (s, w, sz) => { const out = []; let line = ''; String(s).split(/\s+/).forEach(wd => { const t = line ? line + ' ' + wd : wd; if (tw(t, sz) > w && line) { out.push(line); line = wd; } else line = t; }); if (line) out.push(line); return out; };
+    const wrap = (s, w, sz) => { const out = []; let line = ''; String(s).split(/\s+/).flatMap(wd => { if (tw(wd, sz) <= w) return [wd]; const parts = []; let c = ''; for (const ch of wd) { if (tw(c + ch, sz) > w && c) { parts.push(c); c = ch; } else c += ch; } if (c) parts.push(c); return parts; }).forEach(wd => { const t = line ? line + ' ' + wd : wd; if (tw(t, sz) > w && line) { out.push(line); line = wd; } else line = t; }); if (line) out.push(line); return out; };
     // cover
     np(); T(M, y + 30, 'D&K Beverages', 26, 1); T(M, y + 58, 'Combined business report', 18, 0); y += 90;
     T(M, y, 'Period: ' + meta.from + ' to ' + meta.to, 12); y += 18; T(M, y, 'Generated: ' + meta.generated, 12); y += 18; T(M, y, 'Prepared by: ' + (meta.by || ''), 12); y += 30;
@@ -225,7 +240,7 @@
     y += 15; T(M, y, 'Contents', 13, 1); y += 18;
     sections.filter(s => !s.xlsxOnly).forEach((s, i) => { T(M + 6, y, (i + 1) + '. ' + s.title, 11); y += 15; });
     sections.filter(s => !s.xlsxOnly).forEach(s => {
-      if (!cur || y > H - M - 190 || s.chart) np(); else y += 18;
+      const land = s.cols.length > 6; if (!cur || land !== curLand || y > H - M - 190 || s.chart) np(land); else y += 18;
       T(M, y + 6, s.title, 16, 1); y += 24;
       if (s.note) wrap(s.note, CW, 9.5).forEach(l => { T(M, y, l, 9.5); y += 12; });
       y += 8;
@@ -236,11 +251,19 @@
       }
       const rows = s.rows.slice(0, 250), more = s.rows.length - rows.length, nc = s.cols.length;
       if (!rows.length) { T(M, y, 'Nothing to show for this period.', 10); y += 16; return; }
-      const SZ = nc > 6 ? 8 : 9, PAD = 10;
-      // natural width of each column; the first (text) column takes whatever is left over so numbers stay next to their headings
-      const nat = s.cols.map((c, i) => Math.min(c.num ? 140 : 230, Math.max(tw(c.h, SZ, 1), ...rows.map(r => tw(fmt(r[i]), SZ))) + PAD * 2));
-      let cw = nat.slice(); const tot = sumA(cw);
-      if (tot < CW) cw[0] += CW - tot; else { const sc = CW / tot; cw = cw.map(x => x * sc); }
+      let SZ = nc > 9 ? 7 : nc > 6 ? 8 : 9; const PAD = 8; let cw;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const nat = s.cols.map((c, i) => Math.max(tw(c.h, SZ, 1), ...rows.map(r => tw(fmt(r[i]), SZ))) + PAD * 2);
+        const numW = s.cols.map((c, i) => c.num ? Math.min(nat[i], 150) : 0), tcols = s.cols.map((c, i) => i).filter(i => !s.cols[i].num);
+        const want = tcols.map(i => Math.min(nat[i], 230)), free = CW - sumA(numW);
+        cw = s.cols.map((c, i) => c.num ? numW[i] : 0);
+        if (!tcols.length) { const sc = CW / sumA(cw); cw = cw.map(x => x * sc); break; }
+        const need = sumA(want);
+        if (need <= free) { tcols.forEach((i, k) => cw[i] = want[k]); cw[tcols[0]] += free - need; break; }
+        const minT = 48 * tcols.length;
+        if (free >= minT || attempt == 2 || SZ <= 6.5) { const sc = Math.max(free, minT) / need; tcols.forEach((i, k) => cw[i] = want[k] * sc); break; }
+        SZ -= 1;
+      }
       const xs = []; let ax = M; cw.forEach(w => { xs.push(ax); ax += w; });
       const cell = (i, str, b) => s.cols[i].num ? [str] : wrap(str, cw[i] - PAD * 2 + 4, SZ);
       const header = () => {
@@ -252,7 +275,7 @@
       header();
       rows.forEach((r, ri) => {
         const cl = r.map((v, i) => s.cols[i].num ? [fmt(v)] : wrap(fmt(v), cw[i] - PAD * 2 + 4, SZ)), n = Math.max(...cl.map(l => l.length)), rh = n * 11 + 5;
-        if (y + rh > H - M - 24) { np(); T(M, y + 6, s.title + ' (continued)', 11, 1); y += 24; header(); }
+        if (y + rh > H - M - 24) { np(curLand); T(M, y + 6, s.title + ' (continued)', 11, 1); y += 24; header(); }
         if (ri % 2) RECT(M, y - 9, CW, rh, .965);
         cl.forEach((ls_, i) => ls_.forEach((l, k) => s.cols[i].num ? T(xs[i] + cw[i] - PAD, y + k * 11, l, SZ, 0, 'r') : T(xs[i] + PAD / 2 + 2, y + k * 11, l, SZ)));
         y += rh;
@@ -261,12 +284,12 @@
       if (more > 0) { T(M, y + 6, '... and ' + more + ' more rows. See the Excel file for every row.', 9); y += 18; }
     });
     // footers
-    const N = pages.length; pages.forEach((p, i) => { cur = p; T(M, H - 22, 'D&K Beverages combined report ' + meta.from + ' to ' + meta.to, 8); T(W - M, H - 22, 'Page ' + (i + 1) + ' of ' + N, 8, 0, 'r'); });
+    const N = pages.length; pages.forEach((p, i) => { cur = p; W = p.dims[0]; H = p.dims[1]; T(M, H - 22, 'D&K Beverages combined report ' + meta.from + ' to ' + meta.to, 8); T(W - M, H - 22, 'Page ' + (i + 1) + ' of ' + N, 8, 0, 'r'); });
     // assemble
     const objs = []; const addO = s => { objs.push(s); return objs.length; };
     addO('<< /Type /Catalog /Pages 2 0 R >>'); addO('PAGES'); addO('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'); addO('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
     const kids = [];
-    pages.forEach(p => { const body = p.join('\n'); const c = addO(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`); const pg = addO(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${c} 0 R >>`); kids.push(pg + ' 0 R'); });
+    pages.forEach(p => { const body = p.join('\n'); const c = addO(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`); const pg = addO(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.dims[0]} ${p.dims[1]}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${c} 0 R >>`); kids.push(pg + ' 0 R'); });
     objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
     let out = '%PDF-1.4\n', offs = [];
     objs.forEach((o, i) => { offs.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
