@@ -236,7 +236,8 @@
     const LINE = (yy, g) => cur.push(`${g} G 0.5 w ${M} ${(H - yy).toFixed(1)} m ${W - M} ${(H - yy).toFixed(1)} l S 0 G`);
     const wrap = (s, w, sz) => { const out = []; let line = ''; String(s).split(/\s+/).flatMap(wd => { if (tw(wd, sz) <= w) return [wd]; const parts = []; let c = ''; for (const ch of wd) { if (tw(c + ch, sz) > w && c) { parts.push(c); c = ch; } else c += ch; } if (c) parts.push(c); return parts; }).forEach(wd => { const t = line ? line + ' ' + wd : wd; if (tw(t, sz) > w && line) { out.push(line); line = wd; } else line = t; }); if (line) out.push(line); return out; };
     // cover
-    np(); T(M, y + 30, 'D&K Beverages', 26, 1); T(M, y + 58, 'Combined business report', 18, 0); y += 90;
+    np(); const BR = window.DKB; if (BR && BR.logo) { cur.push(`q 66 0 0 66 ${M} ${(H - y - 66).toFixed(1)} cm /Im1 Do Q`); T(M + 80, y + 32, 'D&K BEVERAGES', 28, 1); BR.lines.forEach((l, i) => T(M + 80, y + 48 + i * 11, l, 9, 0)); y += 84; LINE(y, .5); y += 14; } else { T(M, y + 30, 'D&K BEVERAGES', 28, 1); y += 36; }
+    T(M, y + 24, 'Combined business report', 18, 0); y += 54;
     T(M, y, 'Period: ' + meta.from + ' to ' + meta.to, 12); y += 18; T(M, y, 'Generated: ' + meta.generated, 12); y += 18; T(M, y, 'Prepared by: ' + (meta.by || ''), 12); y += 30;
     wrap('This report gathers the income statement, sales, customers, unpaid accounts, stock, the 30 day forecast and seasons in one place. It is made from your own records. Estimates are labelled. The Excel version has every row.', CW, 11).forEach(l => { T(M, y, l, 11); y += 15; });
     y += 15; T(M, y, 'Contents', 13, 1); y += 18;
@@ -289,9 +290,9 @@
     const N = pages.length; pages.forEach((p, i) => { cur = p; W = p.dims[0]; H = p.dims[1]; T(M, H - 22, 'D&K Beverages combined report ' + meta.from + ' to ' + meta.to, 8); T(W - M, H - 22, 'Page ' + (i + 1) + ' of ' + N, 8, 0, 'r'); });
     // assemble
     const objs = []; const addO = s => { objs.push(s); return objs.length; };
-    addO('<< /Type /Catalog /Pages 2 0 R >>'); addO('PAGES'); addO('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'); addO('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    addO('<< /Type /Catalog /Pages 2 0 R >>'); addO('PAGES'); addO('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'); addO('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'); let imRes = ''; if (window.DKB && window.DKB.logo) { const bin = atob(window.DKB.logo.split(',')[1]); addO(`<< /Type /XObject /Subtype /Image /Width 220 /Height 220 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bin.length} >>\nstream\n${bin}\nendstream`); imRes = ' /XObject << /Im1 5 0 R >>'; }
     const kids = [];
-    pages.forEach(p => { const body = p.join('\n'); const c = addO(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`); const pg = addO(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.dims[0]} ${p.dims[1]}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${c} 0 R >>`); kids.push(pg + ' 0 R'); });
+    pages.forEach(p => { const body = p.join('\n'); const c = addO(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`); const pg = addO(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.dims[0]} ${p.dims[1]}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >>${imRes} >> /Contents ${c} 0 R >>`); kids.push(pg + ' 0 R'); });
     objs[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
     let out = '%PDF-1.4\n', offs = [];
     objs.forEach((o, i) => { offs.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
