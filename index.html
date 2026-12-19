@@ -294,7 +294,7 @@ function pos(){const T=TD(),mine=S.pos.filter(p=>p.date==T&&(!SHOP||p.by==ME)).s
  ${SHOP?`<h2>Your account</h2><div class="card"><div>${esc(ME)}</div><div class="seg" style="margin-top:10px"><button onclick="chgPw()">Change password</button><button onclick="signOut()">Sign out</button></div></div>`:''}`}
 const QRLIB='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',JSQR='https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
 const rcode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b%32]).join('');
-const rcptUrl=c=>new URL('r.html?c='+encodeURIComponent(c),location.href.split('#')[0].split('?')[0]).href;
+const RCPT_BASE='https://8ys9gd2kn8-ux.github.io/dk-liquor/',rcptUrl=c=>RCPT_BASE+'r.html?c='+encodeURIComponent(c);
 function qrPng(t,raw){const q=qrcode(0,'M');q.addData(raw?t:'PB:'+t);q.make();const n=q.getModuleCount(),k=6,m=2,c=document.createElement('canvas');c.width=c.height=(n+2*m)*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#000';for(let i=0;i<n;i++)for(let j=0;j<n;j++)if(q.isDark(i,j))x.fillRect((j+m)*k,(i+m)*k,k,k);return c.toDataURL('image/png')}
 function rcptHtml(p){const c=S.pcust.find(x=>x.name==p.customer),due=p.pay=='credit'?addDays(p.date,c?c.days:30):'';
  return `<div id="rcpt" style="font-family:'Courier New',monospace;font-size:13px;color:#000"><div style="text-align:center"><img alt="" src="${LOGO}" width="56" height="56" style="border-radius:50%"><div style="font-weight:700;font-size:15px">D&amp;K Liquor &amp; Whiskey</div><div>Receipt ${esc(p.no)}${p.void?' (VOID)':''}</div><div>${p.date} ${esc(p.time||'')}</div><div>Served by ${esc(who(p.by))}</div></div><hr style="border:0;border-top:1px dashed #000">
