@@ -312,7 +312,7 @@ async function rcptPdf(id){try{const p=S.pos.find(x=>x.id==id),dl=await claude.u
  p.lines.forEach(l=>{T(l.name.slice(0,30),4);y+=4;T('  '+l.qty+' x '+f(l.price),4);T(f(l.amt),76,'right');y+=5});d.line(4,y,76,y);y+=5;if(p.mm){T('Sub-total',4);T(f(p.total),76,'right');y+=4;T('Mobile money charges',4);T(f(p.mm.fee+p.mm.tax),76,'right');y+=5}T('TOTAL',4,'left','bold',11);T(f(payAmt(p)),76,'right','bold',11);y+=5;
  T('Paid by: '+(p.pay=='credit'?'CREDIT':p.pay=='mobile'?'Mobile money'+(p.mm?' ('+(p.mm.net=='airtel'?'Airtel':'MTN')+')':''):'Cash'),4);y+=4;if(p.pay=='cash'&&p.tender){T('Received: '+f(p.tender),4);y+=4;T('Change: '+f(r2(p.tender-p.total)),4);y+=4}
  if(p.pay=='credit'){const c=S.pcust.find(x=>x.name==p.customer);T('CREDIT SALE - '+p.customer,4,'left','bold');y+=4;T('Please pay by '+addDays(p.date,c?c.days:30),4);y+=4}
- y+=3;if(p.code&&window.qrcode){d.addImage(qrPng(rcptUrl(p.code),1),'PNG',24,y,32,32);y+=36;T('Release code '+p.code,40,'center','bold');y+=5;T('Scan to see your receipt',40,'center','normal',8);y+=4;T('and the status of your goods',40,'center','normal',8);y+=6}T('Thank you for shopping with us',40,'center');await dl.save({filename:p.no+'.pdf',data:d.output('blob')})}catch(e){if(!(e&&e.code=='declined'))toast('Could not create the receipt PDF.')}}
+ y+=3;if(p.code&&window.qrcode){d.addImage(qrPng(rcptUrl(p.code),1),'PNG',24,y,32,32);y+=36;T('Release code '+p.code,40,'center','bold');y+=5;T('Scan to see your receipt',40,'center','normal',8);y+=4;T('and the status of your goods',40,'center','normal',8);y+=6}T('Thank you for shopping with us',40,'center');await docOut(p.no+'.pdf',d.output('blob'),dl)}catch(e){if(!(e&&e.code=='declined'))toast('Could not create the receipt PDF.')}}
 function goPos(){tab='pos';show()}
 /* partners: shop takings, products, credit customers */
 function shopGroups(){const g={},k=(d,b)=>d+'|'+b,get=(d,b)=>g[k(d,b)]||(g[k(d,b)]={date:d,by:b,exp:0,n:0,rec:0,wo:0,rem:[]});
@@ -424,7 +424,7 @@ async function grnPdf(id){try{const g=S.grn.find(x=>x.id==id);if(!g)return;const
  d.line(14,y,196,y);y+=7;if(+g.rej>0||(g.expected&&+g.qty+(+g.rej||0)!=+g.expected)){T('Only accepted goods are added to stock. Rejected goods: replacement or credit to be arranged with the supplier.',14,'left','italic',8.5);y+=7}
  if(g.note){d.splitTextToSize('Note: '+g.note,180).forEach(t=>{T(t,14,'left','normal',9);y+=5})}
  y+=14;if(y>262){d.addPage();y=30}d.line(14,y,80,y);d.line(120,y,186,y);y+=4;T('Received by (storekeeper)',14,'left','normal',8);T('Delivered by (driver / supplier)',120,'left','normal',8);
- await dl.save({filename:g.no+'-goods-received-note.pdf',data:d.output('blob')})}catch(e){if(!(e&&e.code=='declined'))toast('The note could not be made.')}}
+ await docOut(g.no+'-goods-received-note.pdf',d.output('blob'),dl)}catch(e){if(!(e&&e.code=='declined'))toast('The note could not be made.')}}
 const isTestP=p=>p&&p.test===true,testIds=()=>S.preq.filter(isTestP).map(p=>p.id);
 const isTestTx=t=>testIds().includes(t.appr)||/^TEST /.test(t.item||'')||t.party==='TEST Supplier';
 function testCount(){const ids=testIds();return ids.length+S.tx.filter(isTestTx).length+S.grn.filter(g=>ids.includes(g.preq)).length}
@@ -439,6 +439,37 @@ async function testWipe(){if(ROLE!='full')return;const ids=testIds(),n=testCount
  r(S.tx,isTestTx);r(S.grn,g=>ids.includes(g.preq));r(S.exp,e=>ids.includes(e.id));r(S.pvote,v=>ids.includes(v.preq));r(S.scount,c=>/^TEST /.test(c.item||''));r(S.sloss,c=>/^TEST /.test(c.item||''));r(S.preq,isTestP);
  save();show();toast('Test data removed.')}
 
+
+/* ===== Document preview (every printable opens here first) and ledger document links ===== */
+async function docOut(name,blob,dl){const url=URL.createObjectURL(blob),d=document.createElement('div');d.className='ov';
+ d.innerHTML=`<div class="mod" style="max-width:760px;width:96vw"><h3>Preview</h3><div class="mut">${esc(name)}. Check this is the document you want, then print or download it.</div><iframe id="dv_f" title="Document preview" src="${url}" style="width:100%;height:62vh;border:1px solid var(--line);border-radius:8px;background:#fff;margin-top:8px"></iframe><div class="mut" style="margin-top:6px">If the preview is blank on your phone, use Open in a new tab.</div><div class="seg" style="margin-top:10px"><button id="dv_x">Close</button><button id="dv_o">Open in a new tab</button><button id="dv_p">Print</button><button class="on" id="dv_d">Download</button></div></div>`;
+ document.body.appendChild(d);const close=()=>{d.remove();setTimeout(()=>URL.revokeObjectURL(url),500)};
+ d.querySelector('#dv_x').onclick=close;d.querySelector('#dv_o').onclick=()=>window.open(url,'_blank');
+ d.querySelector('#dv_p').onclick=()=>{try{const w=d.querySelector('#dv_f').contentWindow;w.focus();w.print()}catch(e){window.open(url,'_blank')}};
+ d.querySelector('#dv_d').onclick=async()=>{try{const x=dl||await claude.use('downloads');if(!x)return toast('Download is not available.');await x.save({filename:name,data:blob});toast('Saved.')}catch(e){if(!(e&&e.code=='declined'))toast('Could not save the file.')}}}
+let DOCQ=[],ledQ='';
+const txPreq=t=>t.appr?S.preq.find(z=>z.id==t.appr||z.id==((S.apps||[]).find(a=>a.id==t.appr)||{}).preqId):null;
+function docsFor(t){const L=[],P=t.pos?S.pos.find(x=>x.id==t.pos):null,party=t.party||(P&&P.customer)||'',ap=txPreq(t),mo=(t.date||TD()).slice(0,8)+'01';
+ const back=x=>{const d=new Date(x+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()-2);return d.toISOString().slice(0,10)};
+ if(P)L.push(['Sale receipt '+P.no,'What the customer was given: items, quantities, prices and how it was paid.',()=>rcptShow(P.id)]);
+ if(t.type=='rcpt')L.push(['Payment receipt','Receipt for this payment, with the mobile money charges if mobile money was used.',()=>rcptPayPdf(t.id)]);
+ if(party&&(P?P.pay=='credit':['invoice','rcpt','retin'].includes(t.type)||(t.type=='loss'&&t.kind=='baddebt')))L.push(['Customer statement: '+party,'Every credit sale, payment and return for this customer, with the balance.',()=>stmtPdf('c',party,{from:back(mo),to:TD()})]);
+ if(party&&['stockc','bill','pay','retout','stock'].includes(t.type))L.push(['Supplier statement: '+party,'Every purchase, bill, payment and credit note for this supplier, with the balance.',()=>stmtPdf('s',party,{from:back(mo),to:TD()})]);
+ if(ap){L.push(['Order '+ap.no+' (purchase order)','The order with specifications, quantities and prices.',()=>bulkPdf(ap.id)]);S.grn.filter(g=>g.preq==ap.id).forEach(g=>L.push(['Goods received note '+g.no,'What was delivered, accepted and rejected on '+g.date+'.',()=>grnPdf(g.id)]))}
+ return L}
+function txDocs(id){const t=S.tx.find(x=>x.id==id);if(!t)return;DOCQ=docsFor(t);if(!DOCQ.length)return toast('There is no printable document for this entry.');
+ const d=document.createElement('div');d.className='ov';d.innerHTML=`<div class="mod"><h3>Documents for this entry</h3><div class="mut">${esc(TYPES[t.type]||t.type)} · ${esc(lbl(t))} · ${t.date}</div>${DOCQ.map((x,i)=>`<div class="row" style="align-items:center"><div><b>${esc(x[0])}</b><div class="mut">${esc(x[1])}</div></div><button class="on" data-i="${i}" onclick="docRun(+this.dataset.i)">Preview</button></div>`).join('')}<div class="seg" style="margin-top:12px"><button id="td_x">Close</button></div></div>`;
+ document.body.appendChild(d);d.querySelector('#td_x').onclick=()=>d.remove();d.dataset.td='1'}
+function docRun(i){document.querySelectorAll('.ov[data-td]').forEach(o=>o.remove());const x=DOCQ[i];if(x)x[2]()}
+const ledText=t=>{const P=t.pos?S.pos.find(x=>x.id==t.pos):null;return [TYPES[t.type],lbl(t),t.party,t.item,t.desc,t.acct,t.cat,t.date,t.amt,f(ca(t)),String(Math.round(ca(t))),t.partner?pn(t.partner):'',t.appr?apNo(t.appr):'',(txPreq(t)||{}).no||'',P?P.no+' '+(P.customer||'')+' '+(P.lines||[]).map(l=>l.name).join(' '):'',t.rno||'',t._by?String(t._by).split('@')[0]:''].join(' ').toLowerCase()};
+function ledRows(){const q=ledQ.trim().toLowerCase().split(/\s+/).filter(Boolean),all=[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id),L=q.length?all.filter(t=>{const x=ledText(t);return q.every(w=>x.includes(w))}):all,sh=L.slice(0,300);
+ ledRows.n=L.length;ledRows.m=all.length;ledRows.cut=L.length>300;
+ return sh.length?sh.map(t=>{const pl=IN.includes(t.type)||t.type=='invoice'||t.type=='stockcap'||t.type=='possale',nd=docsFor(t).length;
+ return `<div class="row"><div><b>${TYPES[t.type]}</b> · ${esc(lbl(t))}<div class="mut">${t.date} · ${esc(t.acct||'on credit')}${t.desc?' · '+esc(t.desc):''}${t.partner?' · '+esc(pn(t.partner)):''}${t.appr?' · '+esc(apNo(t.appr)):''}${t.unapproved?' · <span class="neg">No approval</span>':''}${t.save?' · '+(t.save=='use'?'Emergency use':'Savings from '+t.src):''}${t._by?' · '+esc(String(t._by).split('@')[0]):''}</div></div>
+ <div class="num ${t.type=='transfer'?'':pl?'pos':'neg'}">${t.type=='count'?'counted':f(ca(t))}<br>${nd?`<button class="x" style="color:var(--gold,#c9a24a)" onclick="txDocs(${t.id})">Documents (${nd})</button> `:''}${t.fileId?`<button class="x" style="color:var(--mut)" onclick="lossDoc(${t.id})">Document</button>`:''}<button class="x" onclick="del(${t.id})" aria-label="Delete entry" ${t._pos?'style="display:none"':''}>Delete</button></div></div>`}).join(''):'<p class="mut" style="padding:10px">No entry matches your search.</p>'}
+const ledCount=()=>ledQ.trim()?(ledRows.n+' of '+ledRows.m+' entries match'+(ledRows.cut?' (showing the first 300, type more to narrow)':'')):(ledRows.m+' entries'+(ledRows.cut?' (showing the latest 300, use the search to find older ones)':''));
+function ledSearch(v){ledQ=v||'';const l=$('#ledlist');if(!l)return;l.innerHTML=ledRows();$('#ledcount').textContent=ledCount();try{lockRO()}catch(e){}}
+function ledClear(){const i=$('#ledq');if(i)i.value='';ledSearch('')}
 /* ===== Statements of account and credit payment receipts (library-free PDF) ===== */
 const BRANDJS='dk-brand.js?v=2';
 const STX=['invoice','rcpt'];
@@ -450,8 +481,8 @@ function stmtData(kind,name){
     dr:inv?+t.amt:0,cr:inv?0:+t.amt}})}
  const k=nk(name),ord=t=>{const ap=S.apps.find(z=>z.id==t.appr),pq=S.preq.find(z=>z.id==(ap?ap.preqId:t.appr));return pq?' (order '+pq.no+')':''};
  return S.tx.filter(t=>!t._pos&&nk(t.party)==k&&(['stockc','bill','pay'].includes(t.type)||(t.type=='retout'&&t.credit))).sort((a,b)=>a.date.localeCompare(b.date)||a.id-b.id).map(t=>({date:t.date,tr:t.type=='stockc'?'Purchase (credit)':t.type=='bill'?'Bill':t.type=='pay'?'Payment Made':'Credit Note',det:(t.type=='pay'?'Paid from '+(t.acct||'cash')+(t.desc?' - '+t.desc:''):(t.item?t.item+(t.qty?' x '+t.qty:'')+(t.desc?' - '+t.desc:''):(t.desc||'')))+ord(t),dr:(t.type=='stockc'||t.type=='bill')?+t.amt:0,cr:(t.type=='pay'||t.type=='retout')?+t.amt:0}))}
-async function stmtPdf(kind,name){try{if(!name)return;const dl=await claude.use('downloads');if(!dl)return;
- const all=stmtData(kind,name),first=all.length?all[0].date:TD(),v=await askForm('Statement of accounts: '+name,[{k:'from',l:'From',type:'date',v:first<TD().slice(0,4)+'-01-01'?TD().slice(0,4)+'-01-01':first},{k:'to',l:'To',type:'date',v:TD()}]);if(!v)return;
+async function stmtPdf(kind,name,pre){try{if(!name)return;const dl=await claude.use('downloads');if(!dl)return;
+ const all=stmtData(kind,name),first=all.length?all[0].date:TD(),v=await askForm('Statement of accounts: '+name,[{k:'from',l:'From',type:'date',v:(pre&&pre.from)||(first<TD().slice(0,4)+'-01-01'?TD().slice(0,4)+'-01-01':first)},{k:'to',l:'To',type:'date',v:(pre&&pre.to)||TD()}]);if(!v)return;
  let from=v.from||first,to=v.to||TD();if(from>to)[from,to]=[to,from];
  await lib(BRANDJS);const D=new DKP.Doc(),M=40,W=515,cs=kind=='c';
  let open=0;all.filter(r=>r.date<from).forEach(r=>{open+=r.dr-r.cr});open=Math.round(open*100)/100;
@@ -476,7 +507,7 @@ async function stmtPdf(kind,name){try{if(!name)return;const dl=await claude.use(
  const note=cs?(due>0?'Please pay the balance due. Payments received after the statement date are not included.':due<0?'The account is in credit.':'This account is fully paid. Thank you.'):(due>0?'This is the balance we owe this supplier according to our records.':'Nothing is owed to this supplier.');
  D.text(M,y,note,{sz:8.5,c:90});y+=11;D.text(M,y,'Generated '+TD()+' by '+(nameOf(ME)||''),{sz:8,c:120});
  const N=D.pages.length;D.pages.forEach((p,i)=>{D.cur=p;D.text(M,818,'D&K Beverages - Statement of accounts - '+name,{sz:8,c:120});D.text(M+W,818,'Page '+(i+1)+' of '+N,{sz:8,c:120,al:'r'})});
- await dl.save({filename:'statement-'+name.replace(/[^A-Za-z0-9]+/g,'-')+'-'+to+'.pdf',data:D.finish()})}catch(e){if(!(e&&e.code=='declined'))toast('The statement could not be made.')}}
+ await docOut('statement-'+name.replace(/[^A-Za-z0-9]+/g,'-')+'-'+to+'.pdf',D.finish(),dl)}catch(e){if(!(e&&e.code=='declined'))toast('The statement could not be made.')}}
 function rcptNo(t){if(t.rno)return t.rno;const mx=Math.max(0,...S.tx.map(z=>parseInt(String(z.rno||'').replace(/\D/g,''))||0));t.rno='RCPT-'+String(mx+1).padStart(4,'0');try{save()}catch(e){}return t.rno}
 async function rcptPayPdf(id){try{const t=S.tx.find(x=>x.id==id);if(!t||t.type!='rcpt')return;const dl=await claude.use('downloads');if(!dl)return;await lib(BRANDJS);
  const hist=S.tx.filter(z=>z.party==t.party&&(z.type=='invoice'||z.type=='rcpt'||(z.type=='retin'&&z.credit)||(z.type=='loss'&&z.kind=='baddebt'))).sort((x,y)=>x.date.localeCompare(y.date)||x.id-y.id);let b=0,after=0,before=0;for(const z of hist){b+=z.type=='invoice'?+z.amt:-+z.amt;if(z.id==t.id){after=b;before=b+ +t.amt;break}}
@@ -492,7 +523,7 @@ async function rcptPayPdf(id){try{const t=S.tx.find(x=>x.id==id);if(!t||t.type!=
  R.forEach(r=>{D.text(L,y,r[0]+':',{sz:8.5,f:'c'});D.text(Rr,y,String(r[1]).slice(0,22),{sz:8.5,f:'c',al:'r'});y+=13});
  lines.forEach(l=>{if(l[0]=='sep'){y-=2;D.line(L,y,Rr,y,.4,120);y+=12}else if(l[0]=='kv'){D.text(L,y,l[1],{sz:l[3]?9:8.5,f:'c',b:l[3]});D.text(Rr,y,l[2],{sz:l[3]?9:8.5,f:'c',b:l[3],al:'r'});y+=14}else{D.wrap(l[1],Rr-L,8,{f:'c'}).forEach(x=>{D.text(L,y,x,{sz:8,f:'c'});y+=11});y+=3}});
  y+=8;D.text(w/2,y,'Thank you',{sz:9,f:'c',al:'c'});
- await dl.save({filename:no+'-'+(t.party||'customer').replace(/[^A-Za-z0-9]+/g,'-')+'.pdf',data:D.finish()})}catch(e){if(!(e&&e.code=='declined'))toast('The receipt could not be made.')}}
+ await docOut(no+'-'+(t.party||'customer').replace(/[^A-Za-z0-9]+/g,'-')+'.pdf',D.finish(),dl)}catch(e){if(!(e&&e.code=='declined'))toast('The receipt could not be made.')}}
 /* ===== Procurement step A: pick-or-type lists, item specifications, margin check ===== */
 function itemNames(){const m={},add=n=>{n=String(n||'').trim();if(n)m[nk2(n)]=m[nk2(n)]||n};Object.keys(posStockMap()).forEach(add);S.prods.filter(x=>x.item).forEach(x=>add(x.item));S.preq.forEach(p=>{add(p.item);(p.lines||[]).forEach(l=>add(l.item))});S.grn.forEach(g=>grnLines(g).forEach(l=>add(l.item)));S.tx.forEach(t=>{if(!t._pos&&t.item&&['stock','stockc','stockcap'].includes(t.type))add(t.item)});return Object.values(m).sort((a,b)=>a.localeCompare(b))}
 const pickName=(n,list)=>{n=String(n||'').trim();const k=nk2(n);return (list||[]).find(x=>nk2(x)==k)||n};
@@ -837,7 +868,7 @@ async function bulkPdf(id){try{let p=id?S.preq.find(x=>x.id==id):{no:'DRAFT',dat
  d.line(14,y,196,y);y+=7;T('ORDER TOTAL',148,'right','bold',11);T(f(+p.est),194,'right','bold',11);y+=12;if(y>230){d.addPage();y=18}
  T('Partner approval',14,'left','bold',10);y+=7;const vs=id?S.pvote.filter(v=>v.preq==id&&v.vote=='approve'):[];if(vs.length)vs.forEach(v=>{T('Approved by '+(v.name||who(v.email))+(v.date?' on '+v.date:''),14);y+=6});else{T('Status: '+(p.status=='approved'?'Approved':'Awaiting approval'),14);y+=6}
  {const G=id?S.grn.filter(g=>g.preq==id):[];if(G.length){y+=6;if(y>235){d.addPage();y=18}T('Goods received',14,'left','bold',10);y+=6;G.forEach(g=>{grnLines(g).forEach(l=>{if(y>270){d.addPage();y=18}T(g.no+' '+g.date+' · '+String(l.desc||l.item).slice(0,40)+' · accepted '+l.qty+(+l.rej>0?' · rejected '+l.rej:'')+(g.cond&&g.cond!='Good'?' · '+g.cond:''),14,'left','normal',8.5);y+=5})})}}y+=10;if(y>268){d.addPage();y=18}d.line(14,y,80,y);d.line(120,y,186,y);y+=4;T('Partner signature',14,'left','normal',8);T('Date',120,'left','normal',8);
- await dl.save({filename:p.no+'-purchase-order.pdf',data:d.output('blob')})}catch(e){if(!(e&&e.code=='declined'))toast('The PDF could not be made.')}}
+ await docOut(p.no+'-purchase-order.pdf',d.output('blob'),dl)}catch(e){if(!(e&&e.code=='declined'))toast('The PDF could not be made.')}}
 
 /* ===== Supplier accounts, prices and receipts ===== */
 let spMode=false,spSel='';
@@ -867,7 +898,7 @@ async function fundReceipt(id){try{const p=S.preq.find(x=>x.id==id);if(!p)return
  T('Payments made',14,'left','bold',10);y+=6;if(R.pays.length)R.pays.forEach(t=>{if(y>260){d.addPage();y=18}T(t.date+'  from '+(t.acct||'-')+(t.desc?'  '+String(t.desc).replace(/^Funding PR-\d+/,'').slice(0,40):''),14,'left','normal',9);T(f(+t.amt),194,'right','normal',9);y+=5.5});else{T('No payment made yet. The whole amount is on credit.',14,'left','italic',9);y+=5.5}
  y+=3;d.line(14,y,196,y);y+=7;T('Total paid',148,'right','bold',10);T(f(R.paid),194,'right','bold',10);y+=6;T('Balance on '+(p.supplier||'the supplier')+'’s credit account',148,'right','bold',10);T(f(R.balance),194,'right','bold',10);y+=16;
  d.line(14,y,80,y);d.line(120,y,186,y);y+=4;T('Paid by',14,'left','normal',8);T('Received by (supplier)',120,'left','normal',8);
- await dl.save({filename:p.no+'-payment-receipt.pdf',data:d.output('blob')})}catch(e){if(!(e&&e.code=='declined'))toast('The receipt could not be made.')}}
+ await docOut(p.no+'-payment-receipt.pdf',d.output('blob'),dl)}catch(e){if(!(e&&e.code=='declined'))toast('The receipt could not be made.')}}
 /* stock room */
 let stRep=false,stPer='month';
 const lastCost=n=>{const h=priceHist(n);const p=[...S.preq].reverse().find(x=>nk2(x.item||x.desc)==nk2(n)&&x.unit);return p?p.unit:0};
@@ -967,10 +998,7 @@ async function addTx(){const t=entryForm.type,am=$('#am')?+$('#am').value:0,it=$
  if(t=='rcpt'&&$('#mmn')&&$('#mmn').value){const c=mmCharge(am,$('#mmn').value),ft=c.fee+c.tax;if(ft>0){x.mm={net:$('#mmn').value,fee:c.fee,tax:c.tax};S.tx.push({id:nid(),date:x.date,type:'income',acct:x.acct,amt:ft,cat:'Mobile money charges recovered',desc:'Charges on payment from '+x.party})}}
  S.tx.push(x);fundSync(x);save();entryForm={type:t};tab=(credit||rcredit)?'debts':'ledger';show();if(t=='rcpt'&&x.party){x.rno=x.rno||rcptNo(x);askYes('Payment saved. Print the receipt '+x.rno+' for '+x.party+' now?').then(y=>{if(y)rcptPayPdf(x.id)})}}
 const lbl=t=>t.type=='loss'?'Loss: '+LOSSL[t.kind]:t.type=='shoprem'?'Shopkeeper handover':t.type=='transfer'?t.acct+' → '+t.to:t.item?t.item+' × '+t.qty+(t.party?' · '+t.party:''):t.party?[t.cat,t.party].filter(Boolean).join(' · '):t.loan?loanName(t.loan)+(+t.int?' (incl. interest '+f(+t.int)+')':''):t.cat||pn(t.partner);
-function ledger(){const L=[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
- return `<h1>Ledger</h1>`+(L.length?`<div class="card">${L.map(t=>{const pl=IN.includes(t.type)||t.type=='invoice'||t.type=='stockcap'||t.type=='possale';
- return `<div class="row"><div><b>${TYPES[t.type]}</b> · ${esc(lbl(t))}<div class="mut">${t.date} · ${esc(t.acct||'on credit')}${t.partner&&t.cat?'':''}${t.desc?' · '+esc(t.desc):''}${t.partner?' · '+esc(pn(t.partner)):''}${t.appr?' · '+esc(apNo(t.appr)):''}${t.unapproved?' · <span class="neg">No approval</span>':''}${t.save?' · '+(t.save=='use'?'Emergency use':'Savings from '+t.src):''}${t._by?' · '+esc(String(t._by).split('@')[0]):''}</div></div>
- <div class="num ${t.type=='transfer'?'':pl?'pos':'neg'}">${t.type=='count'?'counted':f(ca(t))}<br>${t.fileId?`<button class="x" style="color:var(--mut)" onclick="lossDoc(${t.id})">Document</button>`:''}<button class="x" onclick="del(${t.id})" aria-label="Delete entry" ${t._pos?'style="display:none"':''}>Delete</button></div></div>`}).join('')}</div>`:'<p class="mut">Nothing recorded yet.</p>')}
+function ledger(){const h=ledRows();return `<h1>Ledger</h1><div class="card" style="padding:10px"><div style="display:flex;gap:8px"><input id="ledq" type="search" placeholder="Search: a name, item, type, amount, date, receipt or order number" value="${esc(ledQ)}" oninput="ledSearch(this.value)" style="flex:1" autocomplete="off"><button onclick="ledClear()">Clear</button></div><div class="mut" id="ledcount" style="margin-top:6px">${ledCount()}</div></div>`+(S.tx.length?`<div class="card" id="ledlist">${h}</div>`:'<p class="mut">Nothing recorded yet.</p>')}
 async function del(id){if(await askYes('Delete this entry?')){S.tx=S.tx.filter(t=>t.id!=id);save();show()}}
 
 let supOpen=null;
@@ -1246,7 +1274,7 @@ async function resync(){if(!SYNC||flushing||dirty)return;if(RO){reloadRO();retur
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible')resync()});
 function subscribe(){try{woBoot()}catch(e){}try{sb.channel('records-live').on('postgres_changes',{event:'*',schema:'public',table:'records'},onRT).subscribe(s=>{if(s=='SUBSCRIBED')setStatus(dirty?'Saving…':'Live')})}catch(e){}}
 /* view-only: three layers (hidden controls, frozen data, blocked clicks); the database refuses writes as well */
-const OKRE=/^(ivx[A-Za-z]*\(|cxv[A-Za-z]*\(|bi(Tab|Set|Refresh|Type|Png|Csv|CsvRows)\(|combReport\(|bulkPdf\(|grnPdf\(|stmtPdf\(|rcptPayPdf\(|bs(Set|Tog|Run)\(|sp[A-Z][A-Za-z]*\(|spSel=|fundReceipt\(|push[A-Z][A-Za-z]*\(|ins[A-Za-z]*\(|cu[A-Z][A-Za-z]*\(|evSel=|evCsv\(|svSel=|chatOpen\(|relFunds\(|mmark\(|prFilter=|lossDoc\(|rcptShow\(|tab=|openLoan=|apFilter=|rep\.|togSup\(|togCust\(|apView\(|svView\(|svDl\(|exportReports\(|refreshSaved\(|ex\(|chgPw\(|signOut\()/;
+const OKRE=/^(ivx[A-Za-z]*\(|cxv[A-Za-z]*\(|bi(Tab|Set|Refresh|Type|Png|Csv|CsvRows)\(|combReport\(|txDocs\(|docRun\(|ledSearch\(|ledClear\(|bulkPdf\(|grnPdf\(|stmtPdf\(|rcptPayPdf\(|bs(Set|Tog|Run)\(|sp[A-Z][A-Za-z]*\(|spSel=|fundReceipt\(|push[A-Z][A-Za-z]*\(|ins[A-Za-z]*\(|cu[A-Z][A-Za-z]*\(|evSel=|evCsv\(|svSel=|chatOpen\(|relFunds\(|mmark\(|prFilter=|lossDoc\(|rcptShow\(|tab=|openLoan=|apFilter=|rep\.|togSup\(|togCust\(|apView\(|svView\(|svDl\(|exportReports\(|refreshSaved\(|ex\(|chgPw\(|signOut\()/;
 function deepFreeze(o,k){if(k==='msg')return o;if(o&&typeof o=='object'&&!Object.isFrozen(o)){Object.freeze(o);Object.entries(o).forEach(([kk,v])=>deepFreeze(v,kk))}return o}
 const ACCT_TABS=['add','ledger','debts','stock','approvals','reports','savings','seasons','insights','suppliers','chat','analysis'];
 const acctOK=oc=>ROLE=='acct'&&tab=='shop'&&/^(markRecv\(|remUndo\()/.test(String(oc).trim());
