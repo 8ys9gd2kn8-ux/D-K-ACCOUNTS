@@ -46,11 +46,11 @@
     const accts = S.accounts || [], cashA = accts.filter(a => !isSav(a)), savA = accts.filter(isSav);
     const cash = sumA(cashA.map(a => bal(a, d))), saved = sumA(savA.map(a => bal(a, d)));
     const rec = sumA(dues('r', d).map(x => x[1])), pay = sumA(dues('p', d).map(x => x[1]));
-    const shop = shopDue(d), stock = invVal(d), lp = loanParts(d);
-    const CA = cash + rec + shop + stock, CL = pay + lp.st;
+    const shop = shopDue(d), stock = invVal(d), lp = loanParts(d), prepaid = prepaidAt(d), dep = depositsAt(d);
+    const CA = cash + rec + shop + stock + prepaid, CL = pay + lp.st + dep;
     const loans = sumA((S.loans || []).map(l => loanBal(l.id, d)));
-    const TA = cash + saved + rec + shop + stock, equity = TA - pay - loans;
-    const o = { d, cash, saved, rec, shop, stock, CA, pay, stl: lp.st, ltl: lp.lt, CL, nwc: CA - CL, loans, TA, equity };
+    const TA = cash + saved + rec + shop + stock + prepaid, equity = TA - pay - loans - dep;
+    const o = { d, cash, saved, rec, shop, stock, prepaid, dep, CA, pay, stl: lp.st, ltl: lp.lt, CL, nwc: CA - CL, loans, TA, equity };
     if (Object.keys(memo).length > 400) Object.keys(memo).forEach(k => delete memo[k]);
     return (memo[key] = o);
   }
@@ -110,7 +110,7 @@
     const U = window.BIUI; if (!U) return '<p class="mut">Loading…</p>';
     const r = U.range(), d = compute(r.from, r.to), st = d.st, money = U.money, num = U.num, e = d.end, D = x => x == null ? '–' : num(x, 0) + ' days';
     let h = U.controls();
-    h += U.note('Working capital is the money tied up in running the shop day to day: what you hold (cash, what customers owe, stock) less what you must pay soon (suppliers, loan instalments). Figures as at ' + r.to + '. Prepaid expenses and accrued income are not recorded in the app, so they count as 0. Savings accounts are set aside and are not counted as cash.');
+    h += U.note('Working capital is the money tied up in running the shop day to day: what you hold (cash, what customers owe, stock) less what you must pay soon (suppliers, loan instalments). Figures as at ' + r.to + '. Prepaid expenses and customer deposits (goods paid for but not yet collected) are included. Savings accounts are set aside and are not counted as cash.');
     /* 1 least cash */
     const s = d.sel, m = d.m3, col = x => x.gap >= 0 ? '#2b7a78' : '#c0562f';
     h += `<div class="card"><b>Least cash to leave in circulation</b>
@@ -133,9 +133,9 @@
       <label class="mut" style="font-size:12px">Opportunity reserve (UGX)<br><input type="number" min="0" value="${st.reserve}" onchange="wcSet('reserve',this.value)" style="width:140px"></label></div>
       <div class="mut" style="font-size:11px">Leave “days to cover” empty to use the cash conversion cycle automatically. These settings are saved on this device.</div></div>`;
     /* 2 position */
-    h += U.grid(U.kpi('Gross working capital', e.CA, d.start.CA, money, false, 'all current assets') + U.kpi('Current liabilities', e.CL, d.start.CL, money, true, 'suppliers + loan instalments due in 12 months') + U.kpi('Net working capital', e.nwc, d.start.nwc, money, false, 'assets less liabilities') + U.kpi('Cash you hold', e.cash, d.start.cash, money, false, 'excluding savings'));
-    h += `<div class="card"><b>Working capital position on ${esc(r.to)}</b>${U.tbl(['Current assets', 'Amount'], [['Cash and mobile money (not savings)', money(e.cash)], ['Customers owe us (debtors)', money(e.rec)], ['Shop takings not yet paid in', money(e.shop)], ['Stock at average cost', money(e.stock)], ['Prepaid expenses / accrued income', 'not recorded (0)'], ['<b>Gross working capital</b>', '<b>' + money(e.CA) + '</b>']])}
-      ${U.tbl(['Current liabilities', 'Amount'], [['We owe suppliers (creditors)', money(e.pay)], ['Loan instalments due within 12 months', money(e.stl)], ['<b>Current liabilities</b>', '<b>' + money(e.CL) + '</b>']])}
+    h += U.grid(U.kpi('Gross working capital', e.CA, d.start.CA, money, false, 'all current assets') + U.kpi('Current liabilities', e.CL, d.start.CL, money, true, 'suppliers, deposits, loan instalments due in 12 months') + U.kpi('Net working capital', e.nwc, d.start.nwc, money, false, 'assets less liabilities') + U.kpi('Cash you hold', e.cash, d.start.cash, money, false, 'excluding savings'));
+    h += `<div class="card"><b>Working capital position on ${esc(r.to)}</b>${U.tbl(['Current assets', 'Amount'], [['Cash and mobile money (not savings)', money(e.cash)], ['Customers owe us (debtors)', money(e.rec)], ['Shop takings not yet paid in', money(e.shop)], ['Stock at average cost', money(e.stock)], ['Prepaid expenses (paid in advance)', money(e.prepaid)], ['<b>Gross working capital</b>', '<b>' + money(e.CA) + '</b>']])}
+      ${U.tbl(['Current liabilities', 'Amount'], [['We owe suppliers (creditors)', money(e.pay)], ['Customer deposits (paid in advance, goods to collect)', money(e.dep)], ['Loan instalments due within 12 months', money(e.stl)], ['<b>Current liabilities</b>', '<b>' + money(e.CL) + '</b>']])}
       <div style="font-size:16px;margin:8px 0"><b>Net working capital: ${money(e.nwc)}</b> ${e.nwc >= 0 ? '(positive: assets exceed short-term bills)' : '(negative: short-term bills exceed what you hold)'}</div>
       ${U.tbl(['Ratio', 'Value', 'Reading'], [['Current ratio', d.ratios.current == null ? '–' : num(d.ratios.current, 2), verdictRatio(d.ratios.current, 1.5, 1)], ['Quick ratio (without stock)', d.ratios.quick == null ? '–' : num(d.ratios.quick, 2), verdictRatio(d.ratios.quick, 1, .7)], ['Cash ratio', d.ratios.cash == null ? '–' : num(d.ratios.cash, 2), verdictRatio(d.ratios.cash, .5, .2)]])}
       ${e.saved ? U.note('Set aside in savings accounts and not counted: ' + money(e.saved) + '.') : ''}</div>`;
@@ -169,9 +169,9 @@
   function reportSections(from, to) {
     const d = compute(from, to), e = d.end, s = d.sel, m = d.m3, dy = x => x == null ? 'n/a' : String(R0(x));
     return [
-      { id: 'wcap', title: 'Working capital', note: 'As at ' + to + '. Same balances as the Balance Sheet. Savings accounts are not counted as cash. Prepaid and accrued items are not recorded.', cols: [{ h: 'Measure' }, { h: 'Value', num: 1 }], rows: [
-        ['Cash and mobile money (not savings)', R0(e.cash)], ['Customers owe us', R0(e.rec)], ['Shop takings not yet paid in', R0(e.shop)], ['Stock at average cost', R0(e.stock)], ['Gross working capital', R0(e.CA)],
-        ['We owe suppliers', R0(e.pay)], ['Loan instalments due within 12 months', R0(e.stl)], ['Current liabilities', R0(e.CL)], ['Net working capital', R0(e.nwc)],
+      { id: 'wcap', title: 'Working capital', note: 'As at ' + to + '. Same balances as the Balance Sheet. Savings accounts are not counted as cash. Prepaid expenses and customer deposits are included.', cols: [{ h: 'Measure' }, { h: 'Value', num: 1 }], rows: [
+        ['Cash and mobile money (not savings)', R0(e.cash)], ['Customers owe us', R0(e.rec)], ['Shop takings not yet paid in', R0(e.shop)], ['Stock at average cost', R0(e.stock)], ['Prepaid expenses', R0(e.prepaid)], ['Gross working capital', R0(e.CA)],
+        ['We owe suppliers', R0(e.pay)], ['Customer deposits (goods to collect)', R0(e.dep)], ['Loan instalments due within 12 months', R0(e.stl)], ['Current liabilities', R0(e.CL)], ['Net working capital', R0(e.nwc)],
         ['Current ratio', d.ratios.current == null ? 'n/a' : Math.round(d.ratios.current * 100) / 100], ['Quick ratio', d.ratios.quick == null ? 'n/a' : Math.round(d.ratios.quick * 100) / 100],
         ['Days stock is held', dy(s.dio)], ['Days customers take to pay', dy(s.dso)], ['Days we take to pay suppliers', dy(s.dpo)], ['Cash conversion cycle (days)', dy(s.ccc)],
         ['Permanent working capital (lowest level)', R0(d.perm)], ['Temporary working capital (seasonal peak)', R0(d.temp)], ['Financing approach', d.policy]] },

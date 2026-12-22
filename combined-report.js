@@ -40,8 +40,8 @@
 
     // 3 position
     const POS = (S.accounts || []).map(a => [a, r0(bal(a, to))]);
-    POS.push(['Customers owe us', r0(sumA(dues('r', to).map(x => x[1]).filter(v => v > 0)))], ['We owe suppliers', r0(sumA(dues('p', to).map(x => x[1]).filter(v => v > 0)))], ['Stock value at cost', r0(invVal(to))]);
-    add('position', 'Money and position', 'Balances at ' + to + '.', [{ h: 'Item' }, { h: 'Amount', num: 1 }], POS);
+    POS.push(['Customers owe us', r0(sumA(dues('r', to).map(x => x[1]).filter(v => v > 0)))], ['We owe suppliers', r0(sumA(dues('p', to).map(x => x[1]).filter(v => v > 0)))], ['Stock value at cost', r0(invVal(to))], ['Prepaid expenses (paid in advance)', r0(prepaidAt(to))], ['Customer deposits (paid in advance, goods to collect)', r0(depositsAt(to))]);
+    add('position', 'Money and position', 'Balances at ' + to + '. Prepaid expenses are an asset; customer deposits are owed in goods until released.', [{ h: 'Item' }, { h: 'Amount', num: 1 }], POS);
 
     // 4 sales by month (last 12 months to 'to')
     const mTo = to.slice(0, 7), months = Array.from({ length: 12 }, (_, i) => addMonths(mTo, i - 11)), mm = {};
@@ -112,7 +112,7 @@
     // working capital (partners and accountant only: same visibility as Finance)
     try {
       if (['full', 'view', 'acct'].includes(ROLE) && typeof lib === 'function') {
-        if (!window.WCAP) await lib('wcap.js?v=4');
+        if (!window.WCAP) await lib('wcap.js?v=5');
         window.WCAP.reportSections(from, to).forEach(s => add(s.id, s.title, s.note, s.cols, s.rows));
       }
     } catch (e) { add('wcap', 'Working capital', 'Could not be built: ' + (e && e.message || e), [{ h: 'Note' }], []); }

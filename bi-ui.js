@@ -260,7 +260,7 @@
     return window.BISTATS.page();
   }
   function wcapTab() {
-    if (!window.WCAP) { if (!V.wLoad) { V.wLoad = lib('wcap.js?v=4').then(() => schedRender()).catch(e => { V.wLoad = null; V.err = 'Could not load wcap.js: ' + e.message; schedRender(); }); } return controls() + '<p class="mut">Loading working capital… (wcap.js must be uploaded next to index.html)</p>' + (V.err ? warn(esc(V.err)) : ''); }
+    if (!window.WCAP) { if (!V.wLoad) { V.wLoad = lib('wcap.js?v=5').then(() => schedRender()).catch(e => { V.wLoad = null; V.err = 'Could not load wcap.js: ' + e.message; schedRender(); }); } return controls() + '<p class="mut">Loading working capital… (wcap.js must be uploaded next to index.html)</p>' + (V.err ? warn(esc(V.err)) : ''); }
     try { return window.WCAP.page(); } catch (e) { return controls() + warn('Working capital could not be worked out: ' + esc(String(e.message || e))); }
   }
   /* ---------- page ---------- */
