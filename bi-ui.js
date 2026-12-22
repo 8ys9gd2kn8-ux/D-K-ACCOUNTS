@@ -4,7 +4,7 @@
   'use strict';
   const B = window.BI, PAL = ['#8b1e3f', '#c9a227', '#2b7a78', '#3b5b92', '#c0562f', '#6b8e23', '#7a4e9c', '#555555'];
   const V = { tab: 'overview', pre: '30', from: '', to: '', grain: 'day', chan: 'all', item: '', data: null, loading: false, err: '', at: 0, sel: null, ctype: {}, mkt: null };
-  const TABS = [['overview', 'Overview', 'all'], ['sales', 'Sales', 'sales'], ['inventory', 'Inventory', 'inv'], ['customers', 'Customers', 'sens'], ['finance', 'Finance', 'sens'], ['stats', 'Statistics', 'sens'], ['marketing', 'Marketing', 'sens'], ['delivery', 'Delivery', 'del'], ['procurement', 'Procurement', 'proc'], ['quality', 'Data quality', 'all']];
+  const TABS = [['overview', 'Overview', 'all'], ['sales', 'Sales', 'sales'], ['inventory', 'Inventory', 'inv'], ['customers', 'Customers', 'sens'], ['finance', 'Finance', 'sens'], ['wcap', 'Working capital', 'sens'], ['stats', 'Statistics', 'sens'], ['marketing', 'Marketing', 'sens'], ['delivery', 'Delivery', 'del'], ['procurement', 'Procurement', 'proc'], ['quality', 'Data quality', 'all']];
   const ROLEMAP = { full: ['all', 'sales', 'inv', 'sens', 'del', 'proc'], view: ['all', 'sales', 'inv', 'sens', 'del', 'proc'], acct: ['all', 'sales', 'inv', 'sens', 'del', 'proc'], shop: ['sales', 'del'], stock: ['inv', 'del'], proc: ['proc', 'inv'] };
   const can = k => (ROLEMAP[ROLE] || []).includes(k);
   const tabsFor = () => TABS.filter(t => can(t[2]));
@@ -259,11 +259,15 @@
     if (!window.BISTATS) { if (!V.sLoad) { V.sLoad = lib('bi-stats.js?v=1').then(() => schedRender()).catch(e => { V.sLoad = null; V.err = 'Could not load bi-stats.js: ' + e.message; schedRender(); }); } return controls() + '<p class="mut">Loading the statistics tools…</p>'; }
     return window.BISTATS.page();
   }
+  function wcapTab() {
+    if (!window.WCAP) { if (!V.wLoad) { V.wLoad = lib('wcap.js?v=4').then(() => schedRender()).catch(e => { V.wLoad = null; V.err = 'Could not load wcap.js: ' + e.message; schedRender(); }); } return controls() + '<p class="mut">Loading working capital… (wcap.js must be uploaded next to index.html)</p>' + (V.err ? warn(esc(V.err)) : ''); }
+    try { return window.WCAP.page(); } catch (e) { return controls() + warn('Working capital could not be worked out: ' + esc(String(e.message || e))); }
+  }
   /* ---------- page ---------- */
   function page() {
     const tabs = tabsFor(); if (!tabs.length) return '<p class="mut">Analysis is not available for your role.</p>'; if (!tabs.some(t => t[0] === V.tab)) V.tab = ({ proc: 'procurement', shop: 'sales', stock: 'inventory' })[ROLE] || tabs[0][0];
     if (!V.data && !V.loading) load();
-    const body = ({ overview, sales: salesTab, inventory, customers, finance, stats: statsTab, marketing, delivery, procurement: procurementTab, quality })[V.tab]();
+    const body = ({ overview, sales: salesTab, inventory, customers, finance, wcap: wcapTab, stats: statsTab, marketing, delivery, procurement: procurementTab, quality })[V.tab]();
     return `<h1>Analysis</h1><div class="seg noprint" style="flex-wrap:wrap">${tabs.map(t => `<button class="${V.tab === t[0] ? 'on' : ''}" onclick="biTab('${t[0]}')">${t[1]}</button>`).join('')}</div>${body}`;
   }
 

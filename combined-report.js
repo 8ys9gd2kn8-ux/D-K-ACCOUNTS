@@ -109,6 +109,13 @@
       add('stockflow', 'Stock flow', 'For each item: stock at the start of the period, goods received, customer returns, returns to suppliers, sold, lost, count corrections, and stock at the end. Corrections are what stock counts changed; they balance the row.',
         [{ h: 'Item' }, { h: 'Opening', num: 1 }, { h: 'Received', num: 1 }, { h: 'Customer returns', num: 1 }, { h: 'Returned to supplier', num: 1 }, { h: 'Sold', num: 1 }, { h: 'Lost', num: 1 }, { h: 'Count corrections', num: 1 }, { h: 'Closing', num: 1 }], rows);
     } catch (e) { add('stockflow', 'Stock flow', 'Could not be built: ' + (e && e.message || e), [{ h: 'Note' }], []); }
+    // working capital (partners and accountant only: same visibility as Finance)
+    try {
+      if (['full', 'view', 'acct'].includes(ROLE) && typeof lib === 'function') {
+        if (!window.WCAP) await lib('wcap.js?v=4');
+        window.WCAP.reportSections(from, to).forEach(s => add(s.id, s.title, s.note, s.cols, s.rows));
+      }
+    } catch (e) { add('wcap', 'Working capital', 'Could not be built: ' + (e && e.message || e), [{ h: 'Note' }], []); }
 
     // procurement
     try {
