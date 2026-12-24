@@ -27,6 +27,7 @@
     (S.loans || []).forEach(l => {
       if (!l.start || l.start > d) return;
       const bal = Math.max(0, loanBal(l.id, d)); let due = 0, prin = 0;
+      if (isComp(l)) { const g = loanLedger(l, d < TD() ? d : TD()), mt = lnMat(l), soon = mt <= dsh(d, 365), x = Math.min(bal, g.I + (soon ? Math.max(0, g.P) : 0)); st += x; lt += Math.max(0, bal - x); return; }
       try {
         sched(l).forEach(x => {
           const paid = S.tx.some(t => t.type === 'loanpay' && t.loan == l.id && t.inst == x.k && t.date <= d);
